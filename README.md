@@ -13,14 +13,15 @@ La aplicación acepta `DATABASE_URL` (por ejemplo, `mysql+pymysql://usuario:clav
 ```powershell
 $env:MYSQL_HOST = "127.0.0.1"
 $env:MYSQL_PORT = "3306"
-$env:MYSQL_USER = "jasshine_app"
-$env:MYSQL_PASSWORD = "tu-clave"
+$env:MYSQL_USER = "root"
+$env:MYSQL_PASSWORD = 
 $env:MYSQL_DATABASE = "jasshine"
 $env:JASSHINE_SECRET = "reemplaza-por-una-clave-aleatoria-larga"
+$env:JWT_SECRETO = "genera-un-secreto-aleatorio-de-32-caracteres-o-mas"
 python app.py
 ```
 
-Si la contraseña contiene caracteres reservados al usar `DATABASE_URL`, codifícalos para URL. La aplicación crea las tablas que falten. Para un entorno público, cambia las contraseñas de demostración y configura una clave privada para las sesiones.
+Si la contraseña contiene caracteres reservados al usar `DATABASE_URL`, codifícalos para URL. Genera `JWT_SECRETO` con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. La aplicación crea las tablas que falten. En una base existente ejecuta el SQL para agregar `usuarios.documento` antes de usar este login. Para un entorno público, cambia las contraseñas de demostración y configura claves privadas para las sesiones y JWT.
 
 ## Usuarios de prueba
 
@@ -34,7 +35,27 @@ El SQL crea un administrador, dos clientes y dos trabajadores. Las contraseñas 
 | Trabajador | `trabajador1@jasshine.co` | `Trabajador12345` |
 | Trabajador | `trabajador2@jasshine.co` | `Trabajador22345` |
 
-Son cuentas exclusivamente para desarrollo y pruebas; no las uses en producción.
+Son cuentas exclusivamente para desarrollo y pruebas; no las uses en producción. Las contraseñas se almacenan con BCrypt costo 10.
+
+## Login y recuperación
+
+El formulario usa `POST /api/autenticacion/login`; el identificador puede ser correo o documento. Una respuesta exitosa entrega un JWT HS256 (2 horas, o 30 días con «Recordar este dispositivo») y mantiene la sesión web para entrar al panel. El token se guarda en `sessionStorage` y el perfil protegido se consulta con `Authorization: Bearer <jwt>` en `GET /api/autenticacion/perfil`.
+
+El registro web crea cuentas de cliente, solicita documento y aplica una contraseña con mayúscula, minúscula y número. La API sigue la forma común `{ "exito": bool, "mensaje": "...", "datos": ... }`.
+
+La recuperación utiliza `POST /api/autenticacion/recuperar` y `POST /api/autenticacion/restablecer`. Los tokens aleatorios vencen en 15 minutos, se guarda solo SHA-256 en MySQL y cada enlace sirve una sola vez. Por defecto `CORREO_MODO=consola` imprime el enlace en la terminal; para correo real configura:
+
+```dotenv
+CORREO_MODO=smtp
+SMTP_SERVIDOR=smtp.gmail.com
+SMTP_PUERTO=587
+SMTP_USUARIO=tu-correo
+SMTP_CLAVE=tu-clave-de-aplicacion
+CORREO_REMITENTE=JASSHINE <tu-correo>
+URL_BASE_APLICACION=https://tu-dominio
+```
+
+Mantén las credenciales SMTP y `JWT_SECRETO` fuera del repositorio.
 
 ## Funciones
 

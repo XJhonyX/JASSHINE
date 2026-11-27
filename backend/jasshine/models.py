@@ -154,6 +154,7 @@ class Usuario(db.Model):
 
     id_usuario = db.Column(db.Integer, primary_key=True, autoincrement=True)
     nombre = db.Column(db.String(100), nullable=False)
+    documento = db.Column(db.String(40), unique=True)
     email = db.Column(db.String(150), nullable=False, unique=True)
     contrasena = db.Column(db.String(255), nullable=False, default="", server_default="")
     rol = db.Column(db.String(30), nullable=False)
@@ -179,6 +180,19 @@ class Usuario(db.Model):
     @property
     def rol_label(self):
         return ROL_LABEL.get(self.rol, self.rol)
+
+
+class TokenRecuperacion(db.Model):
+    __tablename__ = "tokens_recuperacion"
+
+    id_token = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    id_usuario = db.Column(
+        db.Integer, db.ForeignKey("usuarios.id_usuario", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    fecha_expiracion = db.Column(db.DateTime, nullable=False)
+    usado = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
 
 
 class Cliente(db.Model):

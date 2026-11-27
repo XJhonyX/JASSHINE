@@ -18,13 +18,57 @@ USE jasshine;
 CREATE TABLE IF NOT EXISTS usuarios (
     id_usuario INT NOT NULL AUTO_INCREMENT,
     nombre VARCHAR(100) NOT NULL,
+    documento VARCHAR(40) NULL,
     email VARCHAR(150) NOT NULL,
     contrasena VARCHAR(255) NOT NULL DEFAULT '',
     rol VARCHAR(30) NOT NULL,
     estado VARCHAR(20) NOT NULL DEFAULT 'activo',
     PRIMARY KEY (id_usuario),
+    UNIQUE KEY uq_usuarios_documento (documento),
     UNIQUE KEY uq_usuarios_email (email)
 ) ENGINE=InnoDB COMMENT='Cuentas de acceso de JASSHINE';
+
+-- Compatibilidad con instalaciones anteriores que ya tenían usuarios.
+SET @base_actual = DATABASE();
+SET @agregar_documento = (
+    SELECT IF(COUNT(*) = 0,
+        'ALTER TABLE usuarios ADD COLUMN documento VARCHAR(40) NULL',
+        'SELECT 1')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @base_actual
+      AND TABLE_NAME = 'usuarios'
+      AND COLUMN_NAME = 'documento'
+);
+PREPARE sentencia_documento FROM @agregar_documento;
+EXECUTE sentencia_documento;
+DEALLOCATE PREPARE sentencia_documento;
+
+SET @crear_indice_documento = (
+    SELECT IF(COUNT(*) = 0,
+        'ALTER TABLE usuarios ADD UNIQUE KEY uq_usuarios_documento (documento)',
+        'SELECT 1')
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = @base_actual
+      AND TABLE_NAME = 'usuarios'
+      AND INDEX_NAME = 'uq_usuarios_documento'
+);
+PREPARE sentencia_indice_documento FROM @crear_indice_documento;
+EXECUTE sentencia_indice_documento;
+DEALLOCATE PREPARE sentencia_indice_documento;
+
+-- Tabla tokens_recuperacion: almacena únicamente el hash de cada enlace temporal.
+CREATE TABLE IF NOT EXISTS tokens_recuperacion (
+    id_token INT NOT NULL AUTO_INCREMENT,
+    id_usuario INT NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    fecha_expiracion DATETIME NOT NULL,
+    usado BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (id_token),
+    UNIQUE KEY uq_tokens_recuperacion_hash (token_hash),
+    KEY idx_tokens_recuperacion_usuario (id_usuario),
+    CONSTRAINT fk_tokens_recuperacion_usuario FOREIGN KEY (id_usuario)
+        REFERENCES usuarios (id_usuario) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Tokens de recuperación de un solo uso';
 
 -- Tabla clientes: perfil asociado a una cuenta de usuario.
 CREATE TABLE IF NOT EXISTS clientes (
@@ -198,18 +242,19 @@ CREATE TABLE IF NOT EXISTS preferencias (
 
 -- ============================================================
 -- DATOS DE PRUEBA
--- Las contrasenas se almacenan con hashes PBKDF2 generados por Werkzeug.
+-- Las contrasenas se almacenan con BCrypt, costo 10.
 -- El listado de cuentas y contrasenas de prueba esta en README.md.
 -- ============================================================
 
-INSERT INTO usuarios (nombre, email, contrasena, rol, estado) VALUES
-    ('Administrador de prueba', 'admin@jasshine.co', 'pbkdf2:sha256:1000000$98YtGw6LVguqcv4R$5e1e68ba48d25bdd1b6d66e4621ddd6a1c1dce070d22127c4918c24e7efe49aa', 'admin', 'activo'),
-    ('Cliente de prueba 1', 'cliente1@jasshine.co', 'pbkdf2:sha256:1000000$p0cgbavPB2w1QL0g$2a2e1bc3d9163f9baae8eae020d749997fb62552b1cdfe27f9eb6fa9fd88e799', 'cliente', 'activo'),
-    ('Cliente de prueba 2', 'cliente2@jasshine.co', 'pbkdf2:sha256:1000000$jrtc8VcMe7yYeSvw$4eda04e953250cf22d5db8baaebf6d33d602a28d04462d4f73f8d74658dd977c', 'cliente', 'activo'),
-    ('Trabajador de prueba 1', 'trabajador1@jasshine.co', 'pbkdf2:sha256:1000000$3Kvc7bGPRW7t3glT$e336fa384830bd8b4bccb967a64bbf92b51bbd6bb9b53cc1f97df85c140670c9', 'empleado', 'activo'),
-    ('Trabajador de prueba 2', 'trabajador2@jasshine.co', 'pbkdf2:sha256:1000000$P0CEH3EUgnbu5rGn$6168533a0fd39973d3fa2f58389dd9ed9dee663dc5f208380def3ae045c4bce8', 'empleado', 'activo')
+INSERT INTO usuarios (nombre, documento, email, contrasena, rol, estado) VALUES
+    ('Administrador de prueba', '1000000000', 'admin@jasshine.co', '$2b$10$iVRAntmksNZ.VGCrXV23uu1wq/YQwAnJzAxXE2/P47Zus5Is3Y1Yi', 'admin', 'activo'),
+    ('Cliente de prueba 1', '1000000001', 'cliente1@jasshine.co', '$2b$10$4Yns/RUIOPI.QWTKEmj7sOeOFAHvZSXoVktQKrKPLXJFMqdUbhlQu', 'cliente', 'activo'),
+    ('Cliente de prueba 2', '1000000002', 'cliente2@jasshine.co', '$2b$10$QMMa.HLqf3H3oPenUwGqKOemWVX37B5G3Qb8qYkb9JdyKKfgCnn5i', 'cliente', 'activo'),
+    ('Trabajador de prueba 1', '1000000003', 'trabajador1@jasshine.co', '$2b$10$01CD8xdAbh.FhthDviuAzut.Fe1nAq1kEn6aElxVoYbQLS8xaY54G', 'empleado', 'activo'),
+    ('Trabajador de prueba 2', '1000000004', 'trabajador2@jasshine.co', '$2b$10$kWapEnjRyrJN.qlDPmKFPuAO/0K.S.7X4eF.PYX9PF6wZ12nE33DW', 'empleado', 'activo')
 ON DUPLICATE KEY UPDATE
     nombre = VALUES(nombre),
+    documento = VALUES(documento),
     contrasena = VALUES(contrasena),
     rol = VALUES(rol),
     estado = VALUES(estado);

@@ -15,6 +15,7 @@ def app(tmp_path):
     app = create_app({
         "TESTING": True,
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRETO": "test-jwt-secret-that-is-at-least-thirty-two-characters",
     })
     yield app
     with app.app_context():
@@ -122,15 +123,16 @@ def test_login_correcto_incorrecto_y_rol_equivocado(app):
     registrar(c)
     post(c, "/logout")
     otro = app.test_client()
-    assert "Contraseña incorrecta" in texto(login(otro, "ana@correo.com", "mala-clave", "cliente"))
-    assert "No existe una cuenta" in texto(login(otro, "nadie@correo.com", "x" * 9, "cliente"))
-    assert "Esta cuenta es de tipo Cliente" in texto(login(otro, "ana@correo.com", "clave1234", "admin"))
+    mensaje_fallo = "Credenciales incorrectas o el tipo de usuario no corresponde."
+    assert mensaje_fallo in texto(login(otro, "ana@correo.com", "mala-clave", "cliente"))
+    assert mensaje_fallo in texto(login(otro, "nadie@correo.com", "x" * 9, "cliente"))
+    assert mensaje_fallo in texto(login(otro, "ana@correo.com", "clave1234", "admin"))
     assert login(otro, "ana@correo.com", "clave1234", "cliente").status_code == 302
 
 
 def test_cuentas_sin_contrasena_no_pueden_entrar(app):
     c = app.test_client()
-    assert "aún no tiene contraseña" in texto(login(c, "juan@jasshine.co", "lo-que-sea1", "empleado"))
+    assert "Credenciales incorrectas" in texto(login(c, "juan@jasshine.co", "lo-que-sea1", "empleado"))
 
 
 def test_logout_cierra_la_sesion(app):
@@ -356,7 +358,9 @@ def test_usuario_con_historial_se_inactiva_en_vez_de_borrarse(app):
     post(adm, f"/usuarios/{uid}/eliminar")
     with app.app_context():
         assert db.session.get(Usuario, uid).estado == "inactivo"
-    assert "inactiva" in texto(login(app.test_client(), "ana@correo.com", "clave1234", "cliente")).lower()
+    assert "credenciales incorrectas" in texto(
+        login(app.test_client(), "ana@correo.com", "clave1234", "cliente")
+    ).lower()
 
 
 def test_crud_del_catalogo_de_servicios(app):
@@ -415,23 +419,6 @@ def test_cambiar_contrasena_desde_configuracion(app):
                                 "confirmar": "nueva12345"})
     post(c, "/logout")
     assert login(app.test_client(), "ana@correo.com", "nueva12345", "cliente").status_code == 302
-
-
-def test_recuperar_contrasena_en_tres_pasos(app):
-    c = app.test_client()
-    registrar(c)
-    post(c, "/logout")
-    r = app.test_client()
-    assert "No encontramos" in texto(post(r, "/recuperar", {"accion": "solicitar", "email": "nadie@x.com"}))
-    post(r, "/recuperar", {"accion": "solicitar", "email": "ana@correo.com"})
-    with r.session_transaction() as s:
-        codigo = s["rec"]["codigo"]
-    assert "no es correcto" in texto(post(r, "/recuperar", {"accion": "verificar", "codigo": "000000" if codigo != "000000" else "111111"}))
-    post(r, "/recuperar", {"accion": "verificar", "codigo": codigo})
-    assert "no coinciden" in texto(post(r, "/recuperar", {"accion": "cambiar", "password": "nueva12345", "confirmar": "otra12345"}))
-    assert "Contraseña actualizada" in texto(post(r, "/recuperar", {"accion": "cambiar", "password": "nueva12345", "confirmar": "nueva12345"}))
-    assert login(app.test_client(), "ana@correo.com", "nueva12345", "cliente").status_code == 302
-    assert login(app.test_client(), "ana@correo.com", "clave1234", "cliente").status_code == 200   # la vieja ya no sirve
 
 
 def test_reportes_y_dashboards_cargan_vacios_y_con_datos(app):

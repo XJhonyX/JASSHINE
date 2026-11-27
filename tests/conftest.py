@@ -22,6 +22,8 @@ def app(tmp_path):
     app = create_app({
         "TESTING": True,
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "JWT_SECRETO": "test-jwt-secret-that-is-at-least-thirty-two-characters",
+        "CORREO_MODO": "consola",
     })
     yield app
     with app.app_context():

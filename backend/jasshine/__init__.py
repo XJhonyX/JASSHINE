@@ -2,6 +2,7 @@
 import os
 import secrets
 from pathlib import Path
+from datetime import timedelta
 
 from flask import Flask, render_template
 from dotenv import load_dotenv
@@ -62,6 +63,22 @@ def create_app(config=None):
 
     app.config.update(
         SECRET_KEY=_secret_key(app.instance_path),
+        JWT_SECRETO=(
+            os.environ.get("JWT_SECRETO")
+            or os.environ.get("JASSHINE_SECRET")
+            or _secret_key(app.instance_path)
+        ),
+        JWT_HORAS_EXPIRACION=int(os.environ.get("JWT_HORAS_EXPIRACION", "2")),
+        JWT_DIAS_RECORDAR=int(os.environ.get("JWT_DIAS_RECORDAR", "30")),
+        TOKEN_MINUTOS_EXPIRACION=int(os.environ.get("TOKEN_MINUTOS_EXPIRACION", "15")),
+        CORREO_MODO=os.environ.get("CORREO_MODO", "consola").lower(),
+        SMTP_SERVIDOR=os.environ.get("SMTP_SERVIDOR", ""),
+        SMTP_PUERTO=int(os.environ.get("SMTP_PUERTO", "587")),
+        SMTP_USUARIO=os.environ.get("SMTP_USUARIO", ""),
+        SMTP_CLAVE=os.environ.get("SMTP_CLAVE", ""),
+        CORREO_REMITENTE=os.environ.get("CORREO_REMITENTE", ""),
+        URL_BASE_APLICACION=os.environ.get("URL_BASE_APLICACION", "http://127.0.0.1:5000"),
+        PERMANENT_SESSION_LIFETIME=timedelta(days=30),
         SQLALCHEMY_DATABASE_URI=_database_uri(),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
@@ -71,6 +88,14 @@ def create_app(config=None):
     if config:
         app.config.update(config)
 
+    if len(app.config["JWT_SECRETO"]) < 32:
+        raise RuntimeError("JWT_SECRETO debe tener al menos 32 caracteres.")
+    if app.config["CORREO_MODO"] not in ("consola", "smtp"):
+        raise RuntimeError("CORREO_MODO debe ser 'consola' o 'smtp'.")
+    if app.config["CORREO_MODO"] == "smtp" and not all(
+        app.config[key] for key in ("SMTP_SERVIDOR", "SMTP_USUARIO", "SMTP_CLAVE", "CORREO_REMITENTE")
+    ):
+        raise RuntimeError("Configura SMTP_SERVIDOR, SMTP_USUARIO, SMTP_CLAVE y CORREO_REMITENTE.")
     if not app.config.get("SQLALCHEMY_DATABASE_URI"):
         raise RuntimeError(
             "Falta DATABASE_URL o la configuración MYSQL_USER y MYSQL_DATABASE."

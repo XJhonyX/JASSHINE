@@ -11,7 +11,7 @@ def test_registro_inicia_sesion_con_la_cuenta_nueva(app, nav):
     with app.app_context():
         u = Usuario.query.filter_by(email="laura@correo.com").one()
         assert u.rol == "cliente" and u.estado == "activo"
-        assert u.contrasena != "secreto123" and u.contrasena.startswith(("scrypt", "pbkdf2"))  # hash, no texto plano
+        assert u.contrasena != "secreto123" and u.contrasena.startswith("$2b$")  # BCrypt, no texto plano
         assert u.cliente is not None and u.cliente.nombre == "Laura Gómez Pérez"
 
 
@@ -27,10 +27,10 @@ def test_cerrar_sesion_y_volver_a_entrar(nav):
 def test_login_errores(nav):
     nav.registrar("Laura Gómez", "laura@correo.com")
     nav.logout()
-    assert "Contraseña incorrecta" in texto(nav.login("laura@correo.com", "mala", "cliente"))
-    assert "No existe una cuenta" in texto(nav.login("nadie@correo.com", "secreto123", "cliente"))
-    r = nav.login("laura@correo.com", "secreto123", "admin")        # rol equivocado
-    assert 'Selecciona "Cliente"' in texto(r)
+    mensaje = "Credenciales incorrectas o el tipo de usuario no corresponde."
+    assert mensaje in texto(nav.login("laura@correo.com", "mala", "cliente"))
+    assert mensaje in texto(nav.login("nadie@correo.com", "secreto123", "cliente"))
+    assert mensaje in texto(nav.login("laura@correo.com", "secreto123", "admin"))
 
 
 def test_registro_validaciones(nav):
@@ -54,28 +54,12 @@ def test_cada_cuenta_ve_solo_lo_suyo(app, nav):
 
 def test_no_hay_cuenta_fija_el_equipo_de_ejemplo_no_puede_entrar(nav):
     r = nav.login("juan@jasshine.co", "cualquiera", "empleado")
-    assert "aún no tiene contraseña" in texto(r)
+    assert "Credenciales incorrectas" in texto(r)
 
 
 def test_csrf_obligatorio(nav):
     r = nav.post("/login", {"email": "a@a.com", "password": "x", "rol": "cliente"}, csrf=False)
     assert r.status_code == 400
-
-
-def test_recuperar_contrasena_completo(nav):
-    nav.registrar("Ana Ruiz", "ana@correo.com")
-    nav.logout()
-    assert "No encontramos" in texto(nav.post("/recuperar", {"accion": "solicitar", "email": "x@x.com"}))
-    r = nav.post("/recuperar", {"accion": "solicitar", "email": "ana@correo.com"})
-    assert "Revisa tu correo" in texto(r)
-    with nav.c.session_transaction() as s:
-        codigo = s["rec"]["codigo"]
-    assert "no es correcto" in texto(nav.post("/recuperar", {"accion": "verificar", "codigo": "000000" if codigo != "000000" else "111111"}))
-    assert "Crea una nueva contraseña" in texto(nav.post("/recuperar", {"accion": "verificar", "codigo": codigo}))
-    assert "no coinciden" in texto(nav.post("/recuperar", {"accion": "cambiar", "password": "nuevaClave1", "confirmar": "otra"}))
-    assert "Contraseña actualizada" in texto(nav.post("/recuperar", {"accion": "cambiar", "password": "nuevaClave1", "confirmar": "nuevaClave1"}))
-    assert "Contraseña incorrecta" in texto(nav.login("ana@correo.com", "secreto123", "cliente"))
-    assert "Hola, Ana" in texto(nav.login("ana@correo.com", "nuevaClave1", "cliente"))
 
 
 def test_permisos_por_rol(nav, admin):

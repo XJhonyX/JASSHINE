@@ -210,8 +210,12 @@ aplicacion:
         Comprueba que la contrasena tenga al menos ocho caracteres.
 
     hash_password / verificar_password
-        Generan y verifican hashes usando las funciones de seguridad de
-        Werkzeug. La contrasena original no se guarda en la base de datos.
+            Generan y verifican hashes BCrypt con costo 10. Los hashes antiguos
+            PBKDF2 se migran a BCrypt despues de un inicio de sesion correcto.
+
+        generar_jwt / requiere_jwt
+            Firman tokens HS256 de acceso y protegen los endpoints que requieren
+            cabecera Authorization: Bearer. JWT_SECRETO debe ser privado.
 
     normalizar_email / email_ocupado
         Quita espacios, convierte el correo a minusculas y comprueba duplicados.
@@ -329,11 +333,14 @@ public.py
     Ruta publica /: presenta la pagina de inicio.
 
 auth.py
-    /login: verifica correo, contrasena, estado y rol antes de iniciar sesion.
-    /registro: valida los datos, crea un cliente e inicia su sesion.
-    /recuperar: flujo por pasos para solicitar codigo, verificarlo y cambiar la
-    contrasena. En esta version de demostracion el codigo se muestra en pantalla
-    en lugar de enviarse por correo.
+    /login: presenta el formulario y mantiene una ruta POST HTML de respaldo.
+    /api/autenticacion/login: valida correo/documento, contrasena, estado y rol,
+    inicia la sesion web y emite un JWT.
+    /api/autenticacion/registro: crea cuentas de cliente con documento.
+    /api/autenticacion/perfil: endpoint protegido por JWT.
+    /api/autenticacion/recuperar y /api/autenticacion/restablecer: emiten y
+    validan tokens de un solo uso, guardando en BD solo el SHA-256.
+    correo.py entrega el enlace por SMTP o lo muestra en consola en desarrollo.
     /logout: cierra la sesion mediante POST.
 
 inicio.py
@@ -390,8 +397,9 @@ frontend/templates/
         Inicio publico.
     base_auth.html
         Marco comun para las paginas de autenticacion.
-    auth/login.html, auth/registro.html, auth/recuperar.html
-        Formularios de acceso, alta de cuenta y recuperacion.
+    auth/login.html, auth/registro.html, auth/recuperar.html y
+    auth/restablecer.html
+        Formularios que consumen la API de autenticacion mediante auth.js.
     base_panel.html
         Marco del panel con navegacion y contenido compartido.
     panel/
@@ -492,8 +500,10 @@ Notas para un despliegue real:
     - Cambiar la contrasena inicial del administrador.
     - Definir JASSHINE_SECRET y no compartirla.
     - Desactivar el modo debug y servir mediante HTTPS y un servidor WSGI.
-    - El codigo de recuperacion se muestra en pantalla en este prototipo; no
-      sustituye un servicio real de correo.
+    - CORREO_MODO=consola muestra enlaces de recuperacion en la terminal;
+      configura SMTP para enviar correos reales.
+    - El JWT se guarda en sessionStorage y vence en dos horas por defecto
+      (30 dias con «Recordar este dispositivo»).
     - La aplicacion crea tablas faltantes al iniciar. El esquema y los usuarios
       de prueba se pueden cargar desde database/Base_de_datos-workbench.sql.
 

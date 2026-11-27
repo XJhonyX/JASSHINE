@@ -5,11 +5,10 @@ Reemplaza servicios-admin.js, servicio-empleado.js y servicio-cliente.js.
 from datetime import date, datetime, time
 
 from flask import Blueprint, abort, flash, redirect, request, url_for
-from mongoengine import Q
 
 from ..helpers import campo, pagina_confirmar, pagina_form, panel
 from ..logic import finalizar_servicio, iniciar_servicio, sincronizar_servicio, vehiculo_para
-from ..models import Empleado, Reserva, Servicio, TipoServicio, db
+from ..models import Empleado, Q, Reserva, Servicio, TipoServicio, db
 from ..security import login_required, roles_requeridos, usuario_actual
 
 bp = Blueprint("servicio", __name__, url_prefix="/servicio")

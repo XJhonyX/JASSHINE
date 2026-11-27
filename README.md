@@ -1,35 +1,46 @@
 # JASSHINE — Lavadero Inteligente
 
-Aplicación web en Python / Flask con persistencia en MongoDB Atlas. Los documentos se guardan en colecciones independientes (`usuarios`, `clientes`, `vehiculos`, `empleados`, `tipos_servicio`, `reservas`, `servicios`, `comisiones`, `recibos`, `negocio` y `preferencias`).
+Aplicación web en Python / Flask con persistencia en MySQL mediante SQLAlchemy. El esquema y los datos de demostración están en [database/Base_de_datos-workbench.sql](database/Base_de_datos-workbench.sql). Flask sirve las plantillas y recursos de `frontend/`.
 
-El proyecto separa el código del servidor en `backend/jasshine/` y la interfaz en `frontend/`: las plantillas HTML están en `frontend/templates/` y los estilos, scripts e imágenes en `frontend/static/`. Flask sigue renderizando las páginas y sirviendo sus recursos, por lo que la aplicación conserva el mismo funcionamiento y no requiere un servidor frontend independiente.
+## Configurar MySQL
 
-## Conectar MongoDB Atlas
+1. Copia `.env.example` como `.env` y ajusta las credenciales de tu servidor MySQL.
+2. Ejecuta `database/Base_de_datos-workbench.sql` desde MySQL Workbench para crear el esquema y los datos de prueba. También puedes crear la base y dejar que la aplicación genere las tablas al iniciar.
+3. Instala dependencias con `pip install -r requirements.txt` y ejecuta `python app.py` o `iniciar.bat`.
 
-1. En MongoDB Atlas crea un clúster, un usuario de base de datos y autoriza la IP del servidor donde publicarás la app en **Network Access**.
-2. En **Connect → Drivers**, copia la URI de Python y reemplaza el usuario, contraseña y nombre de base de datos. No publiques ni subas esa URI al repositorio.
-3. Configura estas variables en el servicio de hosting (por ejemplo, en su panel **Environment Variables / Secrets**):
-   * `MONGODB_URI`: URI completa `mongodb+srv://...` de Atlas.
-   * `MONGODB_DB`: nombre de la base, por ejemplo `jasshine` (opcional; ese es el valor predeterminado).
-   * `JASSHINE_SECRET`: clave larga y aleatoria para firmar las sesiones.
-4. Instala las dependencias con `pip install -r requirements.txt` y ejecuta `python app.py` o usa un servidor WSGI como Waitress/Gunicorn.
-
-La aplicación crea índices y colecciones al iniciar; si la base está vacía, agrega los datos iniciales y la cuenta `admin@jasshine.co`. Cambia la contraseña inicial desde **Configuración → Seguridad**. Si falta `MONGODB_URI`, el inicio falla con un mensaje explícito en vez de guardar datos en una base local.
-
-Para desarrollo local en Windows PowerShell, define las variables antes de ejecutarla:
+La aplicación acepta `DATABASE_URL` (por ejemplo, `mysql+pymysql://usuario:clave@127.0.0.1:3306/jasshine?charset=utf8mb4`) o estas variables separadas:
 
 ```powershell
-$env:MONGODB_URI = "mongodb+srv://USUARIO:CONTRASENA@CLUSTER.mongodb.net/?retryWrites=true&w=majority"
-$env:MONGODB_DB = "jasshine"
+$env:MYSQL_HOST = "127.0.0.1"
+$env:MYSQL_PORT = "3306"
+$env:MYSQL_USER = "jasshine_app"
+$env:MYSQL_PASSWORD = "tu-clave"
+$env:MYSQL_DATABASE = "jasshine"
 $env:JASSHINE_SECRET = "reemplaza-por-una-clave-aleatoria-larga"
 python app.py
 ```
 
-Si la contraseña contiene caracteres reservados de URI, codifícalos para URL. Mantén `MONGODB_URI` como secreto del hosting; no la escribas en `app.py`, en este archivo ni en Git.
+Si la contraseña contiene caracteres reservados al usar `DATABASE_URL`, codifícalos para URL. La aplicación crea las tablas que falten. Para un entorno público, cambia las contraseñas de demostración y configura una clave privada para las sesiones.
+
+## Usuarios de prueba
+
+El SQL crea un administrador, dos clientes y dos trabajadores. Las contraseñas están guardadas como hashes en la base:
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Administrador | `admin@jasshine.co` | `Admin12345` |
+| Cliente | `cliente1@jasshine.co` | `Cliente12345` |
+| Cliente | `cliente2@jasshine.co` | `Cliente22345` |
+| Trabajador | `trabajador1@jasshine.co` | `Trabajador12345` |
+| Trabajador | `trabajador2@jasshine.co` | `Trabajador22345` |
+
+Son cuentas exclusivamente para desarrollo y pruebas; no las uses en producción.
+
+## Funciones
+
+La aplicación conserva login, CRUD, agenda, cola de lavados, comisiones y recibos. Al finalizar un lavado, calcula la comisión (18 %) y genera el recibo. Las contraseñas se almacenan con hash y los formularios están protegidos contra CSRF.
 
 ## Cómo iniciar
-
-Con `MONGODB_URI` configurada, ejecuta `iniciar.bat` o:
 
 ```powershell
 python -m venv .venv
@@ -40,27 +51,6 @@ python app.py
 
 Abre http://127.0.0.1:5000.
 
-## Cuentas
-
-* Al registrarte se crea tu cuenta de cliente y queda con la sesión iniciada.
-* El administrador inicial es `admin@jasshine.co` con contraseña `Admin12345`; cámbiala al entrar.
-* El administrador crea empleados en **Empleados**. El equipo de ejemplo no tiene contraseña hasta que se le asigne una.
-* Las contraseñas se almacenan con hash y los formularios están protegidos contra CSRF.
-
-## Funciones
-
-La aplicación conserva login, sesión, CRUD, agenda, cola de lavados, comisiones y recibos. Al finalizar un lavado, calcula la comisión (18 %) y genera el recibo.
-
-| Antes (JS) | Ahora (Python) |
-|---|---|
-| `db.js` (base local en el navegador) | `backend/jasshine/models.py` + MongoDB Atlas |
-| `auth.js`, `login.js`, `registro.js`, `recuperar.js` | `backend/jasshine/security.py`, `backend/jasshine/views/auth.py` |
-| `usuarios-admin.js` | `backend/jasshine/views/usuarios.py` |
-| `empleados-admin.js` | `backend/jasshine/views/empleados.py` |
-| `servicios-admin.js`, `servicio-cliente.js`, `servicio-empleado.js` | `backend/jasshine/views/servicio.py` + `backend/jasshine/logic.py` |
-| `agenda-admin.js`, `agenda-cliente.js` | `backend/jasshine/views/agenda.py` |
-| `configuracion-*.js` | `backend/jasshine/views/configuracion.py` |
-
 ## Pruebas
 
 ```powershell
@@ -68,8 +58,8 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Las pruebas usan una base MongoDB simulada y aislada por prueba; no necesitan acceder a Atlas.
+Las pruebas usan SQLite en memoria y no necesitan una instancia MySQL.
 
 ## Publicación
 
-Define `MONGODB_URI`, `MONGODB_DB` y `JASSHINE_SECRET` en el panel seguro del hosting, autoriza la IP de salida del servidor en Atlas, activa HTTPS y ejecuta Flask detrás de un servidor WSGI. No incluyas credenciales en el repositorio.
+Configura `DATABASE_URL` o `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD` y `MYSQL_DATABASE`, además de `JASSHINE_SECRET`, en el panel seguro del hosting. Usa un usuario MySQL con permisos mínimos, activa HTTPS y ejecuta Flask detrás de un servidor WSGI. No incluyas credenciales en el repositorio.

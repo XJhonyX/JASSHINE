@@ -2,7 +2,6 @@ import html
 import os
 import re
 import sys
-import uuid
 from datetime import date, timedelta
 
 import pytest
@@ -19,18 +18,15 @@ MANANA = (date.today() + timedelta(days=1)).isoformat()
 
 @pytest.fixture()
 def app(tmp_path):
-    """Usa una base MongoDB efímera e independiente para cada prueba."""
+    """Usa una base SQLite efímera e independiente para cada prueba."""
     app = create_app({
         "TESTING": True,
-        "MONGODB_MOCK": True,
-        "MONGODB_URI": "mongodb://localhost",
-        "MONGODB_DB": f"jasshine_test_{uuid.uuid4().hex}",
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
     })
     yield app
     with app.app_context():
-        db.session.remove()
         db.drop_all()
-        db.close()
+        db.session.remove()
 
 
 class Cliente:

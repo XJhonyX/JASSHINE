@@ -1,9 +1,9 @@
 @echo off
 rem JASSHINE - inicia la aplicación en Windows (crea el entorno la primera vez)
 cd /d "%~dp0"
-if "%MONGODB_URI%"=="" if not exist ".env" (
-  echo ERROR: configura MONGODB_URI con la URI de MongoDB Atlas antes de iniciar.
-  echo Configura MONGODB_URI en el archivo .env o como variable de entorno.
+if "%DATABASE_URL%"=="" if "%MYSQL_USER%"=="" if not exist ".env" (
+  echo ERROR: configura MySQL antes de iniciar.
+  echo Define DATABASE_URL o MYSQL_USER y MYSQL_DATABASE en .env o como variables de entorno.
   exit /b 1
 )
 if not exist .venv\Scripts\python.exe (

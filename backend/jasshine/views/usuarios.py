@@ -1,10 +1,9 @@
 """Gestión de usuarios (admin). Reemplaza usuarios-admin.js."""
 from flask import Blueprint, flash, redirect, request, url_for
-from mongoengine import Q
 
 from ..helpers import campo, pagina_confirmar, pagina_form, panel
 from ..logic import tiene_historial_cliente, tiene_historial_empleado
-from ..models import ROL_LABEL, ROLES, Usuario, Vehiculo, db
+from ..models import Q, ROL_LABEL, ROLES, Usuario, Vehiculo, db
 from ..security import (
     crear_usuario, email_ocupado, hash_password, normalizar_email, perfil_de,
     roles_requeridos, sincronizar_perfil, usuario_actual, validar_password,

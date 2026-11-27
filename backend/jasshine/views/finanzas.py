@@ -2,10 +2,9 @@
 from datetime import date, datetime, time, timedelta
 
 from flask import Blueprint, abort, flash, redirect, request, url_for
-from mongoengine import Q
 
 from ..helpers import DIAS, panel
-from ..models import Comision, Empleado, Negocio, Recibo, Servicio, Vehiculo, db
+from ..models import Comision, Empleado, Negocio, Q, Recibo, Servicio, Vehiculo, db
 from ..security import login_required, roles_requeridos, usuario_actual
 
 comisiones_bp = Blueprint("comisiones", __name__, url_prefix="/comisiones")
@@ -23,7 +22,7 @@ def _inicio_mes():
 
 def _suma(col, *filtros):
     modelo = next(
-        (model for model in db._models if model._fields.get(col.name) is col),
+        (model for model in db._models if getattr(model, col.name, None) is col),
         None,
     )
     if modelo is None:
@@ -32,7 +31,7 @@ def _suma(col, *filtros):
     for filtro in filtros:
         expresion &= filtro
     return sum(float(getattr(documento, col.name) or 0)
-               for documento in modelo.objects.filter(expresion))
+               for documento in modelo.query.filter(expresion))
 
 
 def _nombre_mes():

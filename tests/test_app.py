@@ -1,7 +1,6 @@
 """Pruebas de los flujos principales. Ejecutar con:  python -m pytest -q"""
 import re
 from datetime import date, timedelta
-import uuid
 
 import pytest
 
@@ -15,11 +14,12 @@ MANANA = (date.today() + timedelta(days=1)).isoformat()
 def app(tmp_path):
     app = create_app({
         "TESTING": True,
-        "MONGODB_MOCK": True,
-        "MONGODB_URI": "mongodb://localhost",
-        "MONGODB_DB": f"jasshine_test_{uuid.uuid4().hex}",
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
     })
     yield app
+    with app.app_context():
+        db.drop_all()
+        db.session.remove()
 
 
 def token(client):

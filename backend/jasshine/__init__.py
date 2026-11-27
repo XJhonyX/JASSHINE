@@ -5,6 +5,7 @@ from pathlib import Path
 
 from flask import Flask, render_template
 from dotenv import load_dotenv
+from sqlalchemy.engine import URL
 
 from .helpers import registrar_filtros
 from .icons import ICONS
@@ -25,6 +26,28 @@ def _secret_key(instance_path):
     return ruta.read_text().strip()
 
 
+def _database_uri():
+    uri = os.environ.get("DATABASE_URL")
+    if uri:
+        if uri.startswith("mysql://"):
+            return uri.replace("mysql://", "mysql+pymysql://", 1)
+        return uri
+
+    user = os.environ.get("MYSQL_USER")
+    database = os.environ.get("MYSQL_DATABASE")
+    if not user or not database:
+        return None
+    return URL.create(
+        "mysql+pymysql",
+        username=user,
+        password=os.environ.get("MYSQL_PASSWORD", ""),
+        host=os.environ.get("MYSQL_HOST", "127.0.0.1"),
+        port=int(os.environ.get("MYSQL_PORT", "3306")),
+        database=database,
+        query={"charset": "utf8mb4"},
+    ).render_as_string(hide_password=False)
+
+
 def create_app(config=None):
     project_root = Path(__file__).resolve().parents[2]
     load_dotenv(project_root / ".env", override=False)
@@ -39,14 +62,19 @@ def create_app(config=None):
 
     app.config.update(
         SECRET_KEY=_secret_key(app.instance_path),
-        MONGODB_URI=os.environ.get("MONGODB_URI"),
-        MONGODB_DB=os.environ.get("MONGODB_DB", "jasshine"),
+        SQLALCHEMY_DATABASE_URI=_database_uri(),
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
     )
     if config:
         app.config.update(config)
 
+    if not app.config.get("SQLALCHEMY_DATABASE_URI"):
+        raise RuntimeError(
+            "Falta DATABASE_URL o la configuración MYSQL_USER y MYSQL_DATABASE."
+        )
     db.init_app(app)
     registrar_filtros(app)
     app.jinja_env.globals["csrf_token"] = csrf_token
@@ -54,9 +82,7 @@ def create_app(config=None):
     from .views import registrar_modulos
     registrar_modulos(app)
 
-    app.before_request(db.session.clear)
     app.before_request(verificar_csrf)
-    app.teardown_request(lambda error: db.session.clear())
 
     @app.context_processor
     def contexto_global():
@@ -87,6 +113,7 @@ def create_app(config=None):
 
     with app.app_context():
         db.create_all()
-        sembrar_si_vacia()
+        if not app.config.get("SKIP_DATABASE_SEED"):
+            sembrar_si_vacia()
 
     return app

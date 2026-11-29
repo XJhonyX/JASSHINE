@@ -152,6 +152,22 @@ def requiere_jwt(vista):
     return envoltura
 
 
+def requiere_roles_jwt(*roles):
+    def decorador(vista):
+        @wraps(vista)
+        @requiere_jwt
+        def envoltura(*args, **kwargs):
+            if g.usuario_jwt.rol not in roles:
+                return jsonify({
+                    "exito": False,
+                    "mensaje": "Tu perfil no tiene permiso para realizar esta operación.",
+                    "datos": None,
+                }), 403
+            return vista(*args, **kwargs)
+        return envoltura
+    return decorador
+
+
 # --------------------------------------------------------- perfiles vinculados
 def perfil_de(usuario):
     """Perfil de Cliente o Empleado de la cuenta (se crea si falta)."""
@@ -197,7 +213,7 @@ def csrf_token():
 
 def verificar_csrf():
     if request.method == "POST":
-        if request.path.startswith("/api/autenticacion/") and request.is_json:
+        if request.path.startswith("/api/") and request.is_json:
             return
         enviado = request.form.get("csrf_token", "")
         esperado = session.get("_csrf", "")

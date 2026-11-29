@@ -192,6 +192,74 @@ def test_legacy_werkzeug_hash_is_rehashed_to_bcrypt_after_successful_login(app):
         assert actualizado.contrasena.startswith("$2b$10$")
 
 
+def test_dashboard_api_summary_and_admin_crud(app):
+    login = app.test_client().post("/api/autenticacion/login", json={
+        "usuario": "admin@jasshine.co",
+        "clave": "Admin12345",
+        "tipoUsuario": "admin",
+    })
+    assert login.status_code == 200
+    token = login.get_json()["datos"]["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resumen = app.test_client().get("/api/dashboard/resumen", headers=headers)
+    assert resumen.status_code == 200
+    assert resumen.get_json()["exito"] is True
+    assert "totales" in resumen.get_json()["datos"]
+
+    usuarios = app.test_client().get("/api/usuarios?q=Admin&porPagina=5", headers=headers)
+    assert usuarios.status_code == 200
+    datos = usuarios.get_json()["datos"]
+    assert datos["total"] >= 1
+    assert datos["registros"][0]["rol"] == "admin"
+
+    creado = app.test_client().post("/api/empleados", headers=headers, json={
+        "nombre": "Carlos API",
+        "correo": "carlos-api@jasshine.co",
+        "clave": "Carlos12345",
+        "telefono": "3001234567",
+        "especialidad": "Lavador",
+        "estado": "Disponible",
+    })
+    assert creado.status_code == 201
+    empleado_id = creado.get_json()["datos"]["id"]
+
+    actualizado = app.test_client().put(
+        f"/api/empleados/{empleado_id}",
+        headers=headers,
+        json={"especialidad": "Lavador senior", "estado": "Descansando"},
+    )
+    assert actualizado.status_code == 200
+    assert actualizado.get_json()["datos"]["especialidad"] == "Lavador senior"
+
+    eliminado = app.test_client().delete(
+        f"/api/empleados/{empleado_id}",
+        headers=headers,
+    )
+    assert eliminado.status_code == 200
+
+
+def test_dashboard_api_requires_jwt_and_admin_role(app):
+    anonimo = app.test_client().get("/api/dashboard/resumen")
+    assert anonimo.status_code == 401
+    assert anonimo.get_json()["exito"] is False
+
+    registro = register(app.test_client())
+    assert registro.status_code == 201
+    login = app.test_client().post("/api/autenticacion/login", json={
+        "usuario": "laura@example.com",
+        "clave": "ClaveSegura123",
+        "tipoUsuario": "cliente",
+    })
+    token = login.get_json()["datos"]["token"]
+    response = app.test_client().get(
+        "/api/usuarios",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 403
+    assert response.get_json()["datos"] is None
+
+
 def test_legacy_password_over_bcrypt_limit_remains_authenticatable(app):
     password = "Clave" + ("larga" * 18) + "123"
     with app.app_context():

@@ -5,14 +5,17 @@ from pathlib import Path
 from datetime import timedelta
 
 from flask import Flask, render_template
+from flask import jsonify, request
 from dotenv import load_dotenv
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import OperationalError
 
 from .helpers import registrar_filtros
 from .icons import ICONS
 from .models import db
 from .security import NAV, PANEL_CSS, csrf_token, usuario_actual, verificar_csrf
 from .seed import sembrar_si_vacia
+from .exceptions import ErrorAplicacion
 
 
 def _secret_key(instance_path):
@@ -126,15 +129,58 @@ def create_app(config=None):
 
     @app.errorhandler(400)
     def e400(err):
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "exito": False,
+                "mensaje": getattr(err, "description", "") or "Solicitud no válida.",
+                "datos": None,
+            }), 400
         return pagina_error(400, "Solicitud no válida", getattr(err, "description", "") or "No se pudo procesar la solicitud.")
 
     @app.errorhandler(403)
     def e403(err):
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "exito": False,
+                "mensaje": "Tu perfil no tiene permiso para realizar esta operación.",
+                "datos": None,
+            }), 403
         return pagina_error(403, "Sin acceso", "Tu cuenta no tiene permiso para ver esta sección.")
 
     @app.errorhandler(404)
     def e404(err):
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "exito": False,
+                "mensaje": "El recurso no existe.",
+                "datos": None,
+            }), 404
         return pagina_error(404, "Página no encontrada", "La página que buscas no existe.")
+
+    @app.errorhandler(OperationalError)
+    def error_base_datos(err):
+        db.session.rollback()
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "exito": False,
+                "mensaje": "La base de datos no está disponible.",
+                "datos": None,
+            }), 503
+        return pagina_error(503, "Base de datos no disponible", "No se pudo conectar con la base de datos.")
+
+    @app.errorhandler(ErrorAplicacion)
+    def error_aplicacion(err):
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "exito": False,
+                "mensaje": err.mensaje,
+                "datos": err.datos,
+            }), err.codigo
+        return pagina_error(
+            err.codigo,
+            "Solicitud no válida",
+            err.mensaje,
+        )
 
     with app.app_context():
         db.create_all()

@@ -1,229 +1,319 @@
 -- ============================================================
--- SCRIPT: SISTEMA DE LAVADO DE VEHÍCULOS
--- BASE DE DATOS: lavado_vehiculos
--- MOTOR: MySQL (SQL Workbench / MySQL Workbench)
--- Convertido desde script original de SQL Server (SSMS)
+-- BASE DE DATOS: JASSHINE
+-- MOTOR: MySQL / InnoDB
+-- Esquema relacional y datos de demostracion para desarrollo.
 -- ============================================================
 
-CREATE DATABASE IF NOT EXISTS lavado_vehiculos
-    DEFAULT CHARACTER SET utf8mb4
-    DEFAULT COLLATE utf8mb4_spanish_ci;
+CREATE DATABASE IF NOT EXISTS jasshine
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
 
-USE lavado_vehiculos;
-
+USE jasshine;
 
 -- ============================================================
--- MÓDULO 1: AUTENTICACIÓN
+-- MODULO 1: AUTENTICACION Y PERFILES
 -- ============================================================
 
-CREATE TABLE IF NOT EXISTS Usuario (
-    id_usuario  INT             NOT NULL AUTO_INCREMENT,
-    nombre      VARCHAR(100)    NOT NULL,
-    email       VARCHAR(150)    NOT NULL,
-    contrasena  VARCHAR(255)    NOT NULL,
-    rol         VARCHAR(50)     NOT NULL,
+-- Tabla usuarios: cuentas, credenciales con hash y roles del sistema.
+CREATE TABLE IF NOT EXISTS usuarios (
+    id_usuario INT NOT NULL AUTO_INCREMENT,
+    nombre VARCHAR(100) NOT NULL,
+    documento VARCHAR(40) NULL,
+    email VARCHAR(150) NOT NULL,
+    contrasena VARCHAR(255) NOT NULL DEFAULT '',
+    rol VARCHAR(30) NOT NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'activo',
     PRIMARY KEY (id_usuario),
-    CONSTRAINT uq_usuario_email UNIQUE (email)
-) ENGINE=InnoDB;
+    UNIQUE KEY uq_usuarios_documento (documento),
+    UNIQUE KEY uq_usuarios_email (email)
+) ENGINE=InnoDB COMMENT='Cuentas de acceso de JASSHINE';
 
-CREATE TABLE IF NOT EXISTS Sesion (
-    id_sesion       INT             NOT NULL AUTO_INCREMENT,
-    id_usuario      INT             NOT NULL,
-    fecha_inicio    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    fecha_fin       DATETIME        NULL,
-    token           VARCHAR(512)    NOT NULL,
-    PRIMARY KEY (id_sesion),
-    CONSTRAINT uq_sesion_token UNIQUE (token),
-    INDEX idx_sesion_usuario (id_usuario),
-    CONSTRAINT fk_sesion_usuario FOREIGN KEY (id_usuario)
-        REFERENCES Usuario(id_usuario)
-        ON DELETE CASCADE
-        ON UPDATE CASCADE
-) ENGINE=InnoDB;
+-- Compatibilidad con instalaciones anteriores que ya tenían usuarios.
+SET @base_actual = DATABASE();
+SET @agregar_documento = (
+    SELECT IF(COUNT(*) = 0,
+        'ALTER TABLE usuarios ADD COLUMN documento VARCHAR(40) NULL',
+        'SELECT 1')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @base_actual
+      AND TABLE_NAME = 'usuarios'
+      AND COLUMN_NAME = 'documento'
+);
+PREPARE sentencia_documento FROM @agregar_documento;
+EXECUTE sentencia_documento;
+DEALLOCATE PREPARE sentencia_documento;
 
+SET @crear_indice_documento = (
+    SELECT IF(COUNT(*) = 0,
+        'ALTER TABLE usuarios ADD UNIQUE KEY uq_usuarios_documento (documento)',
+        'SELECT 1')
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = @base_actual
+      AND TABLE_NAME = 'usuarios'
+      AND INDEX_NAME = 'uq_usuarios_documento'
+);
+PREPARE sentencia_indice_documento FROM @crear_indice_documento;
+EXECUTE sentencia_indice_documento;
+DEALLOCATE PREPARE sentencia_indice_documento;
 
--- ============================================================
--- MÓDULO 2: SELECCIÓN DE CLIENTE
--- ============================================================
+-- Tabla tokens_recuperacion: almacena únicamente el hash de cada enlace temporal.
+CREATE TABLE IF NOT EXISTS tokens_recuperacion (
+    id_token INT NOT NULL AUTO_INCREMENT,
+    id_usuario INT NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    fecha_expiracion DATETIME NOT NULL,
+    usado BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (id_token),
+    UNIQUE KEY uq_tokens_recuperacion_hash (token_hash),
+    KEY idx_tokens_recuperacion_usuario (id_usuario),
+    CONSTRAINT fk_tokens_recuperacion_usuario FOREIGN KEY (id_usuario)
+        REFERENCES usuarios (id_usuario) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Tokens de recuperación de un solo uso';
 
-CREATE TABLE IF NOT EXISTS Cliente (
-    id_cliente  INT             NOT NULL AUTO_INCREMENT,
-    nombre      VARCHAR(100)    NOT NULL,
-    email       VARCHAR(150)    NOT NULL,
-    telefono    VARCHAR(20)     NULL,
+-- Tabla clientes: perfil asociado a una cuenta de usuario.
+CREATE TABLE IF NOT EXISTS clientes (
+    id_cliente INT NOT NULL AUTO_INCREMENT,
+    id_usuario INT NOT NULL,
+    nombre VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    telefono VARCHAR(20) NULL,
     PRIMARY KEY (id_cliente),
-    CONSTRAINT uq_cliente_email UNIQUE (email)
-) ENGINE=InnoDB;
+    UNIQUE KEY uq_clientes_usuario (id_usuario),
+    CONSTRAINT fk_clientes_usuario FOREIGN KEY (id_usuario)
+        REFERENCES usuarios (id_usuario) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Perfiles de clientes';
 
-CREATE TABLE IF NOT EXISTS Vehiculo (
-    id_vehiculo INT             NOT NULL AUTO_INCREMENT,
-    id_cliente  INT             NOT NULL,
-    tipo        VARCHAR(50)     NOT NULL,
-    placa       VARCHAR(20)     NOT NULL,
-    PRIMARY KEY (id_vehiculo),
-    CONSTRAINT uq_vehiculo_placa UNIQUE (placa),
-    INDEX idx_vehiculo_cliente (id_cliente),
-    CONSTRAINT fk_vehiculo_cliente FOREIGN KEY (id_cliente)
-        REFERENCES Cliente(id_cliente)
-        ON DELETE NO ACTION
-        ON UPDATE CASCADE
-) ENGINE=InnoDB;
-
-
--- ============================================================
--- MÓDULO 3: PROGRAMACIONES (RESERVAS)
--- ============================================================
-
-CREATE TABLE IF NOT EXISTS Reserva (
-    id_reserva  INT             NOT NULL AUTO_INCREMENT,
-    fecha_hora  DATETIME        NOT NULL,
-    estado      VARCHAR(30)     NOT NULL DEFAULT 'pendiente',
-    PRIMARY KEY (id_reserva)
-) ENGINE=InnoDB;
-
-
--- ============================================================
--- MÓDULO 5: GESTIÓN DE EMPLEADOS
--- (Se crea antes de Servicio por dependencia de FK)
--- ============================================================
-
-CREATE TABLE IF NOT EXISTS Empleado (
-    id_empleado     INT             NOT NULL AUTO_INCREMENT,
-    nombre          VARCHAR(100)    NOT NULL,
-    email           VARCHAR(150)    NOT NULL,
-    especialidad    VARCHAR(100)    NULL,
-    estado          VARCHAR(30)     NOT NULL DEFAULT 'activo',
+-- Tabla empleados: perfil laboral asociado a una cuenta de usuario.
+CREATE TABLE IF NOT EXISTS empleados (
+    id_empleado INT NOT NULL AUTO_INCREMENT,
+    id_usuario INT NOT NULL,
+    nombre VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    telefono VARCHAR(20) NULL,
+    especialidad VARCHAR(100) NULL,
+    estado VARCHAR(30) NOT NULL DEFAULT 'Disponible',
     PRIMARY KEY (id_empleado),
-    CONSTRAINT uq_empleado_email UNIQUE (email)
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS Horario (
-    id_horario      INT             NOT NULL AUTO_INCREMENT,
-    id_empleado     INT             NOT NULL,
-    fecha           DATE            NOT NULL,
-    hora_inicio     TIME            NOT NULL,
-    hora_fin        TIME            NOT NULL,
-    disponible      TINYINT(1)      NOT NULL DEFAULT 1,
-    PRIMARY KEY (id_horario),
-    INDEX idx_horario_empleado (id_empleado),
-    CONSTRAINT fk_horario_empleado FOREIGN KEY (id_empleado)
-        REFERENCES Empleado(id_empleado)
-        ON DELETE CASCADE
-        ON UPDATE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS Disponibilidad (
-    id_disponibilidad  INT     NOT NULL AUTO_INCREMENT,
-    id_empleado        INT     NOT NULL,
-    fecha               DATE    NOT NULL,
-    hora_inicio         TIME    NOT NULL,
-    hora_fin             TIME    NOT NULL,
-    PRIMARY KEY (id_disponibilidad),
-    CONSTRAINT fk_disponibilidad_empleado FOREIGN KEY (id_empleado)
-        REFERENCES Empleado(id_empleado)
-        ON DELETE CASCADE
-        ON UPDATE CASCADE
-) ENGINE=InnoDB;
-
+    UNIQUE KEY uq_empleados_usuario (id_usuario),
+    CONSTRAINT fk_empleados_usuario FOREIGN KEY (id_usuario)
+        REFERENCES usuarios (id_usuario) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Perfiles de trabajadores';
 
 -- ============================================================
--- MÓDULO 4: EJECUCIÓN DE SERVICIOS
+-- MODULO 2: VEHICULOS Y CATALOGO DE SERVICIOS
 -- ============================================================
 
-CREATE TABLE IF NOT EXISTS Servicio (
-    id_servicio     INT             NOT NULL AUTO_INCREMENT,
-    id_vehiculo     INT             NOT NULL,
-    id_empleado     INT             NOT NULL,
-    id_reserva      INT             NULL,
-    tipo_lavado     VARCHAR(100)    NOT NULL,
-    fecha_inicio    DATETIME        NOT NULL,
-    fecha_fin       DATETIME        NULL,
-    tiempo_total    INT             NULL,
-    costo           FLOAT           NOT NULL DEFAULT 0.0,
+-- Tabla vehiculos: vehiculos registrados por clientes.
+CREATE TABLE IF NOT EXISTS vehiculos (
+    id_vehiculo INT NOT NULL AUTO_INCREMENT,
+    id_cliente INT NOT NULL,
+    tipo VARCHAR(50) NOT NULL DEFAULT 'Moto',
+    placa VARCHAR(20) NOT NULL,
+    PRIMARY KEY (id_vehiculo),
+    UNIQUE KEY uq_vehiculos_placa (placa),
+    KEY idx_vehiculos_cliente (id_cliente),
+    CONSTRAINT fk_vehiculos_cliente FOREIGN KEY (id_cliente)
+        REFERENCES clientes (id_cliente)
+) ENGINE=InnoDB COMMENT='Vehiculos de los clientes';
+
+-- Tabla tipos_servicio: catalogo, precio y duracion de cada lavado.
+CREATE TABLE IF NOT EXISTS tipos_servicio (
+    id_tipo_servicio INT NOT NULL AUTO_INCREMENT,
+    nombre VARCHAR(100) NOT NULL,
+    descripcion VARCHAR(255) NULL,
+    precio DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+    duracion_min INT NULL,
+    activo BOOLEAN NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (id_tipo_servicio),
+    UNIQUE KEY uq_tipos_servicio_nombre (nombre)
+) ENGINE=InnoDB COMMENT='Catalogo de servicios de lavado';
+
+-- ============================================================
+-- MODULO 3: RESERVAS Y SERVICIOS
+-- ============================================================
+
+-- Tabla reservas: citas de clientes para un vehiculo y un servicio.
+CREATE TABLE IF NOT EXISTS reservas (
+    id_reserva INT NOT NULL AUTO_INCREMENT,
+    id_cliente INT NOT NULL,
+    id_vehiculo INT NOT NULL,
+    id_tipo_servicio INT NOT NULL,
+    id_empleado INT NULL,
+    fecha_hora DATETIME NOT NULL,
+    estado VARCHAR(30) NOT NULL DEFAULT 'Pendiente',
+    PRIMARY KEY (id_reserva),
+    KEY idx_reservas_cliente (id_cliente),
+    KEY idx_reservas_vehiculo (id_vehiculo),
+    KEY idx_reservas_tipo_servicio (id_tipo_servicio),
+    KEY idx_reservas_empleado (id_empleado),
+    CONSTRAINT fk_reservas_cliente FOREIGN KEY (id_cliente)
+        REFERENCES clientes (id_cliente),
+    CONSTRAINT fk_reservas_vehiculo FOREIGN KEY (id_vehiculo)
+        REFERENCES vehiculos (id_vehiculo),
+    CONSTRAINT fk_reservas_tipo_servicio FOREIGN KEY (id_tipo_servicio)
+        REFERENCES tipos_servicio (id_tipo_servicio),
+    CONSTRAINT fk_reservas_empleado FOREIGN KEY (id_empleado)
+        REFERENCES empleados (id_empleado)
+) ENGINE=InnoDB COMMENT='Reservas de lavado';
+
+-- Tabla servicios: cola y registro de lavados ejecutados.
+CREATE TABLE IF NOT EXISTS servicios (
+    id_servicio INT NOT NULL AUTO_INCREMENT,
+    id_vehiculo INT NOT NULL,
+    id_empleado INT NOT NULL,
+    id_reserva INT NULL,
+    id_tipo_servicio INT NOT NULL,
+    fecha_inicio DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_fin DATETIME NULL,
+    tiempo_total INT NULL,
+    costo DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+    estado VARCHAR(30) NOT NULL DEFAULT 'En espera',
     PRIMARY KEY (id_servicio),
-    INDEX idx_servicio_vehiculo (id_vehiculo),
-    INDEX idx_servicio_empleado (id_empleado),
-    CONSTRAINT fk_servicio_vehiculo FOREIGN KEY (id_vehiculo)
-        REFERENCES Vehiculo(id_vehiculo)
-        ON DELETE NO ACTION
-        ON UPDATE NO ACTION,
-    CONSTRAINT fk_servicio_empleado FOREIGN KEY (id_empleado)
-        REFERENCES Empleado(id_empleado)
-        ON DELETE NO ACTION
-        ON UPDATE NO ACTION,
-    CONSTRAINT fk_servicio_reserva FOREIGN KEY (id_reserva)
-        REFERENCES Reserva(id_reserva)
-        ON DELETE SET NULL
-        ON UPDATE NO ACTION
-) ENGINE=InnoDB;
-
+    KEY idx_servicios_vehiculo (id_vehiculo),
+    KEY idx_servicios_empleado (id_empleado),
+    KEY idx_servicios_reserva (id_reserva),
+    KEY idx_servicios_tipo_servicio (id_tipo_servicio),
+    CONSTRAINT fk_servicios_vehiculo FOREIGN KEY (id_vehiculo)
+        REFERENCES vehiculos (id_vehiculo),
+    CONSTRAINT fk_servicios_empleado FOREIGN KEY (id_empleado)
+        REFERENCES empleados (id_empleado),
+    CONSTRAINT fk_servicios_reserva FOREIGN KEY (id_reserva)
+        REFERENCES reservas (id_reserva) ON DELETE SET NULL,
+    CONSTRAINT fk_servicios_tipo_servicio FOREIGN KEY (id_tipo_servicio)
+        REFERENCES tipos_servicio (id_tipo_servicio)
+) ENGINE=InnoDB COMMENT='Lavados en cola o completados';
 
 -- ============================================================
--- MÓDULO 6: CÁLCULOS FINANCIEROS
+-- MODULO 4: FINANZAS Y CONFIGURACION
 -- ============================================================
 
--- NOTA: ON UPDATE NO ACTION en fk_comision_empleado para evitar
--- el ciclo de cascada: Comision -> Empleado <- Servicio -> Empleado
-
-CREATE TABLE IF NOT EXISTS Comision (
-    id_comision     INT             NOT NULL AUTO_INCREMENT,
-    id_servicio     INT             NOT NULL,
-    id_empleado     INT             NOT NULL,
-    monto           FLOAT           NOT NULL DEFAULT 0.0,
-    fecha_calculo   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+-- Tabla comisiones: valor generado para el trabajador por cada servicio.
+CREATE TABLE IF NOT EXISTS comisiones (
+    id_comision INT NOT NULL AUTO_INCREMENT,
+    id_servicio INT NOT NULL,
+    id_empleado INT NOT NULL,
+    monto DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+    fecha_calculo DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    pagada BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (id_comision),
-    CONSTRAINT uq_comision_servicio UNIQUE (id_servicio),
-    INDEX idx_comision_empleado (id_empleado),
-    CONSTRAINT fk_comision_servicio FOREIGN KEY (id_servicio)
-        REFERENCES Servicio(id_servicio)
-        ON DELETE CASCADE
-        ON UPDATE NO ACTION,
-    CONSTRAINT fk_comision_empleado FOREIGN KEY (id_empleado)
-        REFERENCES Empleado(id_empleado)
-        ON DELETE NO ACTION
-        ON UPDATE NO ACTION
-) ENGINE=InnoDB;
+    UNIQUE KEY uq_comisiones_servicio (id_servicio),
+    KEY idx_comisiones_empleado (id_empleado),
+    CONSTRAINT fk_comisiones_servicio FOREIGN KEY (id_servicio)
+        REFERENCES servicios (id_servicio) ON DELETE CASCADE,
+    CONSTRAINT fk_comisiones_empleado FOREIGN KEY (id_empleado)
+        REFERENCES empleados (id_empleado)
+) ENGINE=InnoDB COMMENT='Comisiones de los trabajadores';
 
-
--- ============================================================
--- MÓDULO 7: DOCUMENTACIÓN DE TRANSACCIONES
--- ============================================================
-
-CREATE TABLE IF NOT EXISTS Recibo (
-    id_recibo       INT             NOT NULL AUTO_INCREMENT,
-    id_servicio     INT             NOT NULL,
-    fecha_emision   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    total           FLOAT           NOT NULL DEFAULT 0.0,
-    email_enviado   TINYINT(1)      NOT NULL DEFAULT 0,
+-- Tabla recibos: cobros asociados a los servicios.
+CREATE TABLE IF NOT EXISTS recibos (
+    id_recibo INT NOT NULL AUTO_INCREMENT,
+    id_servicio INT NOT NULL,
+    fecha_emision DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    total DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+    email_enviado BOOLEAN NOT NULL DEFAULT FALSE,
+    estado VARCHAR(30) NOT NULL DEFAULT 'Pendiente',
     PRIMARY KEY (id_recibo),
-    CONSTRAINT uq_recibo_servicio UNIQUE (id_servicio),
-    CONSTRAINT fk_recibo_servicio FOREIGN KEY (id_servicio)
-        REFERENCES Servicio(id_servicio)
-        ON DELETE CASCADE
-        ON UPDATE NO ACTION
-) ENGINE=InnoDB;
+    UNIQUE KEY uq_recibos_servicio (id_servicio),
+    CONSTRAINT fk_recibos_servicio FOREIGN KEY (id_servicio)
+        REFERENCES servicios (id_servicio) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Recibos y estado de pago';
 
+-- Tabla negocio: datos generales y meta mensual del lavadero.
+CREATE TABLE IF NOT EXISTS negocio (
+    id INT NOT NULL AUTO_INCREMENT,
+    nombre VARCHAR(150) NOT NULL,
+    correo VARCHAR(150) NULL,
+    telefono VARCHAR(30) NULL,
+    direccion VARCHAR(200) NULL,
+    meta_mensual DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB COMMENT='Informacion del negocio';
+
+-- Tabla preferencias: opciones personales configurables por usuario.
+CREATE TABLE IF NOT EXISTS preferencias (
+    id INT NOT NULL AUTO_INCREMENT,
+    id_usuario INT NOT NULL,
+    clave VARCHAR(60) NOT NULL,
+    valor BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_preferencias_usuario_clave (id_usuario, clave),
+    CONSTRAINT fk_preferencias_usuario FOREIGN KEY (id_usuario)
+        REFERENCES usuarios (id_usuario) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Preferencias por usuario';
 
 -- ============================================================
--- DATOS DE EJEMPLO
--- Cada INSERT verifica que el registro no exista antes de insertar
+-- DATOS DE PRUEBA
+-- Las contrasenas se almacenan con BCrypt, costo 10.
+-- El listado de cuentas y contrasenas de prueba esta en README.md.
 -- ============================================================
 
-INSERT INTO Usuario (nombre, email, contrasena, rol)
-SELECT 'Administrador', 'admin@lavado.com', '$2b$12$ejemplo_hash_aqui', 'admin'
-WHERE NOT EXISTS (SELECT 1 FROM Usuario WHERE email = 'admin@lavado.com');
+INSERT INTO usuarios (nombre, documento, email, contrasena, rol, estado) VALUES
+    ('Administrador de prueba', '1000000000', 'admin@jasshine.co', '$2b$10$iVRAntmksNZ.VGCrXV23uu1wq/YQwAnJzAxXE2/P47Zus5Is3Y1Yi', 'admin', 'activo'),
+    ('Cliente de prueba 1', '1000000001', 'cliente1@jasshine.co', '$2b$10$4Yns/RUIOPI.QWTKEmj7sOeOFAHvZSXoVktQKrKPLXJFMqdUbhlQu', 'cliente', 'activo'),
+    ('Cliente de prueba 2', '1000000002', 'cliente2@jasshine.co', '$2b$10$QMMa.HLqf3H3oPenUwGqKOemWVX37B5G3Qb8qYkb9JdyKKfgCnn5i', 'cliente', 'activo'),
+    ('Trabajador de prueba 1', '1000000003', 'trabajador1@jasshine.co', '$2b$10$01CD8xdAbh.FhthDviuAzut.Fe1nAq1kEn6aElxVoYbQLS8xaY54G', 'empleado', 'activo'),
+    ('Trabajador de prueba 2', '1000000004', 'trabajador2@jasshine.co', '$2b$10$kWapEnjRyrJN.qlDPmKFPuAO/0K.S.7X4eF.PYX9PF6wZ12nE33DW', 'empleado', 'activo')
+ON DUPLICATE KEY UPDATE
+    nombre = VALUES(nombre),
+    documento = VALUES(documento),
+    contrasena = VALUES(contrasena),
+    rol = VALUES(rol),
+    estado = VALUES(estado);
 
-INSERT INTO Cliente (nombre, email, telefono)
-SELECT 'Juan Pérez', 'juan@email.com', '3001234567'
-WHERE NOT EXISTS (SELECT 1 FROM Cliente WHERE email = 'juan@email.com');
+-- Perfiles de los dos clientes de prueba.
+INSERT INTO clientes (id_usuario, nombre, email, telefono)
+SELECT id_usuario, 'Cliente de prueba 1', 'cliente1@jasshine.co', '3000000001'
+FROM usuarios WHERE email = 'cliente1@jasshine.co'
+ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), email = VALUES(email), telefono = VALUES(telefono);
 
-INSERT INTO Vehiculo (id_cliente, tipo, placa)
-SELECT 1, 'SUV', 'ABC-123'
-WHERE NOT EXISTS (SELECT 1 FROM Vehiculo WHERE placa = 'ABC-123');
+INSERT INTO clientes (id_usuario, nombre, email, telefono)
+SELECT id_usuario, 'Cliente de prueba 2', 'cliente2@jasshine.co', '3000000002'
+FROM usuarios WHERE email = 'cliente2@jasshine.co'
+ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), email = VALUES(email), telefono = VALUES(telefono);
 
-INSERT INTO Empleado (nombre, email, especialidad, estado)
-SELECT 'Carlos López', 'carlos@lavado.com', 'Lavado completo', 'activo'
-WHERE NOT EXISTS (SELECT 1 FROM Empleado WHERE email = 'carlos@lavado.com');
+-- Perfiles de los dos trabajadores de prueba.
+INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
+SELECT id_usuario, 'Trabajador de prueba 1', 'trabajador1@jasshine.co',
+       '3000000003', 'Lavado general', 'Disponible'
+FROM usuarios WHERE email = 'trabajador1@jasshine.co'
+ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), email = VALUES(email),
+    telefono = VALUES(telefono), especialidad = VALUES(especialidad), estado = VALUES(estado);
+
+INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
+SELECT id_usuario, 'Trabajador de prueba 2', 'trabajador2@jasshine.co',
+       '3000000004', 'Lavado y detallado', 'Disponible'
+FROM usuarios WHERE email = 'trabajador2@jasshine.co'
+ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), email = VALUES(email),
+    telefono = VALUES(telefono), especialidad = VALUES(especialidad), estado = VALUES(estado);
+
+-- Vehiculos asociados a las cuentas de prueba de cliente.
+INSERT INTO vehiculos (id_cliente, tipo, placa)
+SELECT c.id_cliente, 'Automovil', 'TST-001'
+FROM clientes c JOIN usuarios u ON u.id_usuario = c.id_usuario
+WHERE u.email = 'cliente1@jasshine.co'
+ON DUPLICATE KEY UPDATE id_cliente = VALUES(id_cliente), tipo = VALUES(tipo);
+
+INSERT INTO vehiculos (id_cliente, tipo, placa)
+SELECT c.id_cliente, 'Motocicleta', 'TST-002'
+FROM clientes c JOIN usuarios u ON u.id_usuario = c.id_usuario
+WHERE u.email = 'cliente2@jasshine.co'
+ON DUPLICATE KEY UPDATE id_cliente = VALUES(id_cliente), tipo = VALUES(tipo);
+
+-- Servicios de ejemplo para que el catalogo este listo con los usuarios demo.
+INSERT INTO tipos_servicio (nombre, descripcion, precio, duracion_min, activo) VALUES
+    ('Lavado basico', 'Lavado exterior', 8000.00, 20, TRUE),
+    ('Lavado completo', 'Lavado exterior e interior', 15000.00, 35, TRUE),
+    ('Lavado y pulido', 'Lavado y pulido de carroceria', 22000.00, 55, TRUE),
+    ('Lavado full', 'Lavado completo y pulido', 25000.00, 70, TRUE)
+ON DUPLICATE KEY UPDATE descripcion = VALUES(descripcion), precio = VALUES(precio),
+    duracion_min = VALUES(duracion_min), activo = VALUES(activo);
+
+-- Datos iniciales del lavadero.
+INSERT INTO negocio (id, nombre, correo, telefono, direccion, meta_mensual)
+VALUES (1, 'JASSHINE - Lavadero Inteligente', 'contacto@jasshine.co',
+        '+57 311 234 5678', 'Bogota', 5720000.00)
+ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), correo = VALUES(correo),
+    telefono = VALUES(telefono), direccion = VALUES(direccion),
+    meta_mensual = VALUES(meta_mensual);
 
 -- ============================================================
 -- FIN DEL SCRIPT

@@ -13,6 +13,7 @@ venv/
 # Variables privadas
 .env
 .env.*
+!.env.example
 
 # Base de datos local
 instance/*.db

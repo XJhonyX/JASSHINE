@@ -2,10 +2,9 @@
 from datetime import date, datetime, time, timedelta
 
 from flask import Blueprint
-from mongoengine import Q
 
 from ..helpers import DIAS, panel
-from ..models import Comision, Empleado, Recibo, Reserva, Servicio, db
+from ..models import Comision, Empleado, Q, Recibo, Reserva, Servicio, db
 from ..security import login_required, usuario_actual
 
 bp = Blueprint("inicio", __name__, url_prefix="/inicio")
@@ -18,7 +17,7 @@ def _rango(dia):
 
 def _suma(columna, *filtros):
     modelo = next(
-        (model for model in db._models if model._fields.get(columna.name) is columna),
+        (model for model in db._models if getattr(model, columna.name, None) is columna),
         None,
     )
     if modelo is None:
@@ -26,7 +25,7 @@ def _suma(columna, *filtros):
     expresion = Q()
     for filtro in filtros:
         expresion &= filtro
-    query = modelo.objects.filter(expresion)
+    query = modelo.query.filter(expresion)
     return sum(float(getattr(documento, columna.name) or 0) for documento in query)
 
 

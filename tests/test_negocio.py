@@ -43,7 +43,9 @@ def test_empleado_editar_inactivar_y_eliminar(app, admin):
     with app.app_context():
         e = db.session.get(Empleado, eid)
         assert e.nombre == "Pedro Lavador" and e.usuario.nombre == "Pedro Lavador" and e.usuario.estado == "inactivo"
-    assert "inactiva" in texto(Nav(app).login("pedro@jasshine.co", "clave12345", "empleado"))
+    assert "credenciales incorrectas" in texto(
+        Nav(app).login("pedro@jasshine.co", "clave12345", "empleado")
+    ).lower()
     admin.post(f"/empleados/{eid}/eliminar")                                          # sin historial: se borra de verdad
     with app.app_context():
         assert db.session.get(Empleado, eid) is None

@@ -2,13 +2,12 @@
 from datetime import date, datetime, time
 
 from flask import Blueprint, abort, flash, redirect, request, url_for
-from mongoengine import Q
 
 from ..helpers import campo, pagina_confirmar, pagina_form, panel
 from ..logic import (
     ESTADOS_RESERVA, borrar_reserva, puede_borrar_reserva, sincronizar_servicio, vehiculo_para,
 )
-from ..models import Cliente, Empleado, Reserva, TipoServicio, db
+from ..models import Cliente, Empleado, Q, Reserva, TipoServicio, db
 from ..security import login_required, roles_requeridos, usuario_actual
 
 bp = Blueprint("agenda", __name__, url_prefix="/agenda")

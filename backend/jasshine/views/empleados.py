@@ -1,10 +1,9 @@
 """Empleados: gestión (admin) y directorio del equipo (cliente). Reemplaza empleados-admin.js."""
 from flask import Blueprint, flash, redirect, request, url_for
-from mongoengine import Q
 
 from ..helpers import campo, pagina_confirmar, pagina_form, panel
 from ..logic import ESTADOS_EMPLEADO, tiene_historial_empleado
-from ..models import Empleado, Usuario, db
+from ..models import Empleado, Q, Usuario, db
 from ..security import (
     crear_usuario, email_ocupado, hash_password, login_required, normalizar_email,
     roles_requeridos, sincronizar_perfil, usuario_actual, validar_password,

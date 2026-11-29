@@ -1,0 +1,28 @@
+{% extends "base_auth.html" %}
+{% from "_macros.html" import csrf %}
+{% set css = "recuperar.css" %}
+{% block titulo %}Restablecer contraseña{% endblock %}
+
+{% block form %}
+<div class="form-card">
+  <h2 id="reset-title">Crea una nueva contraseña</h2>
+  <p class="form-sub">Usa al menos 8 caracteres, una mayúscula, una minúscula y un número.</p>
+  <form method="post" action="{{ url_for('auth.api_restablecer') }}" data-auth-action="restablecer" data-api-url="{{ url_for('auth.api_restablecer') }}">
+    {{ csrf() }}
+    <input type="hidden" name="token" value="{{ token }}">
+    <label for="password">Nueva contraseña</label>
+    <div class="input-wrap">
+      <input type="password" id="password" name="password" minlength="8" autocomplete="new-password" required>
+    </div>
+    <label for="confirmar">Confirmar contraseña</label>
+    <div class="input-wrap">
+      <input type="password" id="confirmar" name="confirmar" minlength="8" autocomplete="new-password" required>
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">Guardar contraseña</button>
+  </form>
+  <p id="auth-message" class="flash info" role="status" hidden></p>
+  <div class="signup-note"><a href="{{ url_for('auth.login') }}">Volver al inicio de sesión</a></div>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>{% endblock %}

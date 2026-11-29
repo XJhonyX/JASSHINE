@@ -2,8 +2,8 @@
   const passwordForms = document.querySelectorAll("form");
 
   passwordForms.forEach((form) => {
-    const password = form.querySelector('[name="password"], [name="nueva"]');
-    const confirmation = form.querySelector('[name="confirmar"]');
+    const password = form.querySelector('[name="password"], [name="nueva"], [name="clave"]');
+    const confirmation = form.querySelector('[name="confirmar"], [name="confirmarClave"]');
 
     if (!password || !confirmation) return;
 
@@ -23,6 +23,10 @@
 
     password.addEventListener("input", validateConfirmation);
     confirmation.addEventListener("input", validateConfirmation);
+  });
+
+  document.querySelectorAll("form.logout-form").forEach((form) => {
+    form.addEventListener("submit", () => sessionStorage.removeItem("sigaToken"));
   });
 
   const menu = document.getElementById("menu-state");

@@ -1,21 +1,105 @@
-"""Login, registro, recuperación de contraseña y cierre de sesión.
+"""Vistas web y API REST de autenticación."""
+from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, session, url_for
 
-Reemplaza js/login.js, js/registro.js y js/recuperar.js: ahora las cuentas se
-guardan en la base de datos y la cuenta que se registra es la que inicia sesión.
-"""
-import secrets
-
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
-
-from ..models import ROL_LABEL, ROLES, Usuario, db
+from ..auth_service import (
+    MENSAJE_RECUPERACION,
+    MENSAJE_LOGIN_FALLIDO,
+    correo_valido,
+    iniciar_sesion_api,
+    registrar_cliente,
+    restablecer_contrasena,
+    solicitar_recuperacion,
+)
+from ..models import Q, ROLES, Usuario, db
 from ..security import (
-    cerrar_sesion, crear_usuario, email_ocupado, hash_password, iniciar_sesion,
-    normalizar_email, usuario_actual, validar_password, verificar_password,
+    cerrar_sesion,
+    crear_usuario,
+    email_ocupado,
+    iniciar_sesion,
+    normalizar_email,
+    requiere_jwt,
+    usuario_actual,
+    validar_password,
+    verificar_password,
 )
 
 bp = Blueprint("auth", __name__)
 
-MAX_INTENTOS_CODIGO = 5
+def _responder_json(exito, mensaje, datos=None, codigo_estado=200):
+    return jsonify({"exito": exito, "mensaje": mensaje, "datos": datos}), codigo_estado
+
+
+def _leer_json():
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return None
+    return {
+        clave: valor.strip() if isinstance(valor, str) and "clave" not in clave.lower() else valor
+        for clave, valor in datos.items()
+    }
+
+
+@bp.post("/api/autenticacion/registro")
+def api_registro():
+    datos = _leer_json()
+    if datos is None:
+        return _responder_json(False, "El cuerpo de la solicitud debe ser JSON.", codigo_estado=400)
+    exito, mensaje, codigo = registrar_cliente(datos)
+    usuario = usuario_actual() if exito else None
+    respuesta = {"usuario": {
+        "idUsuario": usuario.id_usuario,
+        "nombreCompleto": usuario.nombre,
+        "tipoUsuario": usuario.rol,
+        "correo": usuario.email,
+    }} if usuario else None
+    return _responder_json(exito, mensaje, respuesta, codigo)
+
+
+@bp.post("/api/autenticacion/login")
+def api_login():
+    datos = _leer_json()
+    if datos is None:
+        return _responder_json(False, "El cuerpo de la solicitud debe ser JSON.", codigo_estado=400)
+    exito, mensaje, contenido, codigo = iniciar_sesion_api(datos)
+    return _responder_json(exito, mensaje, contenido, codigo)
+
+
+@bp.post("/api/autenticacion/recuperar")
+def api_recuperar():
+    datos = _leer_json()
+    if datos is None:
+        return _responder_json(False, "El cuerpo de la solicitud debe ser JSON.", codigo_estado=400)
+    correo = str(datos.get("correo", ""))
+    if not correo_valido(correo) or len(correo) > 150:
+        return _responder_json(False, "Escribe un correo electrónico válido.", codigo_estado=400)
+    solicitar_recuperacion(correo)
+    return _responder_json(True, MENSAJE_RECUPERACION)
+
+
+@bp.post("/api/autenticacion/restablecer")
+def api_restablecer():
+    datos = _leer_json()
+    if datos is None:
+        return _responder_json(False, "El cuerpo de la solicitud debe ser JSON.", codigo_estado=400)
+    exito, mensaje, codigo = restablecer_contrasena(
+        str(datos.get("token", "")),
+        str(datos.get("nuevaClave", "")),
+        str(datos.get("confirmarClave", "")),
+    )
+    return _responder_json(exito, mensaje, codigo_estado=codigo)
+
+
+@bp.get("/api/autenticacion/perfil")
+@requiere_jwt
+def api_perfil():
+    usuario = g.usuario_jwt
+    return _responder_json(True, "Perfil consultado.", {
+        "idUsuario": usuario.id_usuario,
+        "nombreCompleto": usuario.nombre,
+        "tipoUsuario": usuario.rol,
+        "correo": usuario.email,
+        "backend": "Python · Flask",
+    })
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -23,29 +107,30 @@ def login():
     if usuario_actual():
         return redirect(url_for("inicio.index"))
 
-    email, rol, error = "", "cliente", None
+    email, rol, error = "", "", None
     if request.method == "POST":
         email = request.form.get("email", "")
         password = request.form.get("password", "")
-        rol = request.form.get("rol", "cliente")
+        rol = request.form.get("rol", "")
         if rol not in ROLES:
-            rol = "cliente"
+            rol = ""
 
-        usuario = Usuario.query.filter(email__iexact=normalizar_email(email)).first()
-        if usuario is None:
-            error = "No existe una cuenta con ese correo."
-        elif not usuario.contrasena:
-            error = "Esta cuenta aún no tiene contraseña. Pídele al administrador que la active."
-        elif not verificar_password(usuario, password):
-            error = "Contraseña incorrecta."
-        elif usuario.estado != "activo":
-            error = "Tu cuenta está inactiva o suspendida."
-        elif usuario.rol != rol:
-            error = (f'Esta cuenta es de tipo {ROL_LABEL[usuario.rol]}. '
-                     f'Selecciona "{ROL_LABEL[usuario.rol]}" para ingresar.')
+        if not rol:
+            error = "Por favor selecciona tu tipo de usuario antes de ingresar."
         else:
-            iniciar_sesion(usuario)
-            return redirect(url_for("inicio.index"))
+            identificador = email.strip()
+            if "@" in identificador:
+                criterio = Q(email__iexact=normalizar_email(identificador))
+            else:
+                criterio = Q(documento=identificador)
+            usuario = Usuario.query.filter(criterio).first()
+            valido = usuario is not None and usuario.estado == "activo" and usuario.rol == rol
+            if valido and verificar_password(usuario, password):
+                db.session.commit()
+                iniciar_sesion(usuario)
+                return redirect(url_for("inicio.index"))
+            db.session.rollback()
+            error = MENSAJE_LOGIN_FALLIDO
 
     return render_template("auth/login.html", email=email, rol=rol, error=error)
 
@@ -79,61 +164,17 @@ def registro():
 
 @bp.route("/recuperar", methods=["GET", "POST"])
 def recuperar():
-    """Pasos: 1 correo -> 2 código -> 3 nueva contraseña -> 4 listo."""
-    if request.args.get("reiniciar"):
-        session.pop("rec", None)
-        return redirect(url_for("auth.recuperar"))
-
-    rec = session.get("rec", {})
-    error, paso = None, 1
-    if rec.get("ok"):
-        paso = 3
-    elif rec.get("codigo"):
-        paso = 2
-
     if request.method == "POST":
-        accion = request.form.get("accion")
+        correo = request.form.get("email", "")
+        solicitar_recuperacion(correo)
+        flash(MENSAJE_RECUPERACION, "info")
+        return redirect(url_for("auth.recuperar"))
+    return render_template("auth/recuperar.html")
 
-        if accion == "solicitar":
-            email = request.form.get("email", "")
-            usuario = Usuario.query.filter(email__iexact=normalizar_email(email)).first()
-            if usuario is None:
-                error = "No encontramos una cuenta con ese correo."
-            else:
-                codigo = f"{secrets.randbelow(10 ** 6):06d}"
-                session["rec"] = {"uid": usuario.id_usuario, "email": usuario.email, "codigo": codigo, "intentos": 0}
-                # No hay servidor de correo en el prototipo: el código se muestra en pantalla.
-                flash(f"Código de verificación (demo, normalmente llegaría por correo): {codigo}", "info")
-                return redirect(url_for("auth.recuperar"))
 
-        elif accion == "verificar" and rec.get("codigo"):
-            rec["intentos"] = rec.get("intentos", 0) + 1
-            if rec["intentos"] > MAX_INTENTOS_CODIGO:
-                session.pop("rec", None)
-                flash("Demasiados intentos. Solicita un código nuevo.", "error")
-                return redirect(url_for("auth.recuperar"))
-            if secrets.compare_digest(request.form.get("codigo", "").strip(), rec["codigo"]):
-                rec["ok"] = True
-                session["rec"] = rec
-                return redirect(url_for("auth.recuperar"))
-            session["rec"] = rec
-            error, paso = "El código no es correcto.", 2
-
-        elif accion == "cambiar" and rec.get("ok"):
-            nueva = request.form.get("password", "")
-            confirmar = request.form.get("confirmar", "")
-            error = validar_password(nueva)
-            if error is None and nueva != confirmar:
-                error = "Las contraseñas no coinciden."
-            if error is None:
-                usuario = db.session.get(Usuario, rec["uid"])
-                usuario.contrasena = hash_password(nueva)
-                db.session.commit()
-                session.pop("rec", None)
-                return render_template("auth/recuperar.html", paso=4, error=None, email=usuario.email)
-            paso = 3
-
-    return render_template("auth/recuperar.html", paso=paso, error=error, email=rec.get("email", ""))
+@bp.get("/restablecer")
+def restablecer_page():
+    return render_template("auth/restablecer.html", token=request.args.get("token", ""))
 
 
 @bp.route("/logout", methods=["POST"])

@@ -11,11 +11,11 @@
   {{ flashes() }}
   {% if error %}<p class="flash error" role="alert">{{ error }}</p>{% endif %}
 
-  <form method="post" action="{{ url_for('auth.login') }}">
+  <form method="post" action="{{ url_for('auth.login') }}" data-auth-action="login" data-api-url="{{ url_for('auth.api_login') }}" data-profile-url="{{ url_for('auth.api_perfil') }}">
     {{ csrf() }}
-    <label for="email">Correo electrónico</label>
+    <label for="email">Correo electrónico o documento</label>
     <div class="input-wrap">
-      <input type="email" id="email" name="email" value="{{ email }}" placeholder="correo@ejemplo.com" autocomplete="email" required>
+      <input type="text" id="email" name="email" value="{{ email }}" placeholder="Correo o número de documento" autocomplete="username" required>
       {{ ICONS['user'] }}
     </div>
 
@@ -23,6 +23,10 @@
     <div class="input-wrap">
       <input type="password" id="password" name="password" placeholder="••••••••" autocomplete="current-password" required>
     </div>
+    <label class="remember-option">
+      <input type="checkbox" name="recordarDispositivo">
+      Recordar este dispositivo por 30 días
+    </label>
     <a href="{{ url_for('auth.recuperar') }}" class="forgot">¿Olvidaste tu contraseña?</a>
 
     <button type="submit" class="btn btn-primary btn-block">Ingresar</button>
@@ -40,7 +44,10 @@
       <label class="role-btn" for="rol-empleado">{{ ICONS['wrench'] }} Empleado</label>
     </div>
   </form>
+  <p id="auth-message" class="flash info" role="status" hidden></p>
 
   <div class="signup-note">¿No tienes cuenta? <a href="{{ url_for('auth.registro') }}">Regístrate</a></div>
 </div>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>{% endblock %}

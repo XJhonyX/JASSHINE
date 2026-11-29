@@ -5,7 +5,8 @@ from flask import Blueprint, abort, flash, redirect, request, url_for
 
 from ..helpers import campo, pagina_confirmar, pagina_form, panel
 from ..logic import (
-    ESTADOS_RESERVA, borrar_reserva, puede_borrar_reserva, sincronizar_servicio, vehiculo_para,
+    HORA_APERTURA, HORA_CIERRE, ESTADOS_RESERVA, borrar_reserva, puede_borrar_reserva,
+    sincronizar_servicio, validar_horario_reserva, vehiculo_para,
 )
 from ..models import Cliente, Empleado, Q, Reserva, TipoServicio, db
 from ..security import login_required, roles_requeridos, usuario_actual
@@ -52,7 +53,15 @@ def _campos(r=None):
         campo("empleado", "Empleado asignado", "select", (r.id_empleado or "") if r else "",
               [("", "Sin asignar")] + [(e.id_empleado, f"{e.nombre} · {e.estado}") for e in empleados], required=False),
         campo("fecha", "Fecha", "date", r.fecha_hora.strftime("%Y-%m-%d") if r else ""),
-        campo("hora", "Hora", "time", r.fecha_hora.strftime("%H:%M") if r else ""),
+        campo(
+            "hora",
+            "Hora",
+            "time",
+            r.fecha_hora.strftime("%H:%M") if r else "",
+            min=HORA_APERTURA.strftime("%H:%M"),
+            max=HORA_CIERRE.strftime("%H:%M"),
+            hint="El servicio debe finalizar dentro del horario de 8:00 a. m. a 10:00 p. m.",
+        ),
         campo("estado", "Estado", "select", r.estado if r else "Pendiente", [(e, e) for e in ESTADOS_RESERVA]),
     ]
 
@@ -67,6 +76,9 @@ def _guardar(r, form):
         return "Revisa cliente, servicio, fecha y hora."
     if cliente is None or tipo is None:
         return "Elige un cliente y un servicio válidos."
+    error_horario = validar_horario_reserva(momento, tipo.duracion_min)
+    if error_horario:
+        return error_horario
     estado = form.get("estado", "Pendiente")
     if estado not in ESTADOS_RESERVA:
         return "Estado no válido."

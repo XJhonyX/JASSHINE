@@ -3,12 +3,23 @@
 Antes vivían repartidas entre servicio-cliente.js, servicio-empleado.js y
 agenda-*.js; ahora están en un solo lugar del servidor.
 """
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 from .models import COMISION_PCT, Comision, Recibo, Reserva, Servicio, Vehiculo, db
 
 ESTADOS_RESERVA = ("Pendiente", "Confirmada", "Completada", "Cancelada")
 ESTADOS_EMPLEADO = ("Disponible", "En servicio", "Descansando", "Inactivo")
+HORA_APERTURA = time(8, 0)
+HORA_CIERRE = time(22, 0)
+
+
+def validar_horario_reserva(momento, duracion_min):
+    """Rechaza reservas fuera de apertura o que terminarían después del cierre."""
+    cierre = datetime.combine(momento.date(), HORA_CIERRE)
+    fin = momento + timedelta(minutes=duracion_min or 0)
+    if momento.time() < HORA_APERTURA or fin.date() != momento.date() or fin > cierre:
+        return "El lavadero atiende de 8:00 a. m. a 10:00 p. m. y el servicio debe finalizar dentro de ese horario."
+    return None
 
 
 def vehiculo_para(cliente, placa, tipo="Moto"):

@@ -26,10 +26,6 @@
     <div class="brand-name">JASSHINE</div>
   </div>
 
-  {% if usuario.rol == 'empleado' %}
-  <div class="who"><div class="avatar">{{ usuario.nombre|iniciales }}</div><div><div class="who-name">{{ usuario.nombre }}</div><div class="who-role">Empleado</div></div></div>
-  {% endif %}
-
   <div class="nav-group" id="nav-group">
     {% if usuario.rol == 'admin' %}<div class="nav-label">PRINCIPAL</div>{% endif %}
     {% for bp, etiqueta, icono in NAV %}
@@ -70,7 +66,28 @@
       <div class="avatar">{{ usuario.nombre|iniciales }}</div>
     </div>
     {% else %}
-    <div class="bell" aria-hidden="true">{{ ICONS['bell'] }}</div>
+    <div class="topbar-actions">
+      <div class="notification-wrap" data-notifications-url="{{ url_for('servicio.notificaciones') }}">
+        <button type="button" class="bell notification-toggle" aria-label="Notificaciones"
+                aria-expanded="false" aria-controls="notification-menu">
+          {{ ICONS['bell'] }}
+          <span class="notification-count" aria-live="polite" hidden></span>
+        </button>
+        <section class="notification-menu" id="notification-menu" aria-label="Notificaciones" hidden>
+          <h2>Notificaciones</h2>
+          <div class="notification-list" aria-live="polite">
+            <p class="notification-message">Cargando notificaciones...</p>
+          </div>
+        </section>
+      </div>
+      <div class="profile">
+        <div class="profile-meta">
+          <div class="profile-name">{{ usuario.nombre }}</div>
+          <div class="profile-role">{{ usuario.rol_label }}</div>
+        </div>
+        <div class="avatar">{{ usuario.nombre|iniciales }}</div>
+      </div>
+    </div>
     {% endif %}
   </header>
 

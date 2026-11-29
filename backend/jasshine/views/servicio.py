@@ -4,10 +4,18 @@ Reemplaza servicios-admin.js, servicio-empleado.js y servicio-cliente.js.
 """
 from datetime import date, datetime, time
 
-from flask import Blueprint, abort, flash, redirect, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, request, url_for
 
 from ..helpers import campo, pagina_confirmar, pagina_form, panel
-from ..logic import finalizar_servicio, iniciar_servicio, sincronizar_servicio, vehiculo_para
+from ..logic import (
+    HORA_APERTURA,
+    HORA_CIERRE,
+    finalizar_servicio,
+    iniciar_servicio,
+    sincronizar_servicio,
+    validar_horario_reserva,
+    vehiculo_para,
+)
 from ..models import Empleado, Q, Reserva, Servicio, TipoServicio, db
 from ..security import login_required, roles_requeridos, usuario_actual
 
@@ -23,6 +31,50 @@ def index():
     if u.rol == "empleado":
         return _cola(u)
     return _agendar(u)
+
+
+@bp.route("/notificaciones")
+@login_required
+def notificaciones():
+    usuario = usuario_actual()
+    elementos = []
+    if usuario.rol == "empleado":
+        empleado = usuario.empleado
+        servicios = Servicio.query.filter(
+            id_empleado=empleado.id_empleado,
+            estado__in=("En espera", "En curso"),
+        ).order_by("-fecha_inicio").limit(10).all()
+        for servicio in servicios:
+            reserva = servicio.reserva
+            cliente = servicio.vehiculo.cliente
+            elementos.append({
+                "titulo": "Servicio asignado",
+                "detalle": (
+                    f"{cliente.nombre} · {servicio.vehiculo.placa} · "
+                    f"{servicio.tipo.nombre}"
+                ),
+                "estado": servicio.estado,
+                "fecha": (reserva.fecha_hora if reserva else servicio.fecha_inicio).isoformat(),
+                "url": url_for("servicio.index"),
+            })
+    elif usuario.rol == "cliente":
+        reservas = Reserva.query.filter(
+            id_cliente=usuario.cliente.id_cliente,
+            estado__in=("Pendiente", "Confirmada"),
+        ).order_by("-fecha_hora").limit(10).all()
+        for reserva in reservas:
+            asignado = reserva.empleado
+            elementos.append({
+                "titulo": "Servicio asignado" if asignado else "Servicio pendiente",
+                "detalle": (
+                    f"{reserva.vehiculo.placa} · {reserva.tipo.nombre} · "
+                    f"{'Lavador: ' + asignado.nombre if asignado else 'Esperando asignación'}"
+                ),
+                "estado": reserva.estado,
+                "fecha": reserva.fecha_hora.isoformat(),
+                "url": url_for("agenda.index"),
+            })
+    return jsonify({"notificaciones": elementos, "total": len(elementos)})
 
 
 # ===================================================================== admin
@@ -190,8 +242,18 @@ def _agendar(u):
         if error is None:
             return redirect(url_for("agenda.index"))
 
-    return panel("panel/servicio_cliente.html", "Agendar nuevo servicio", "Completa los pasos para agendar tu servicio.",
-                 tipos=tipos, empleados=empleados, form=form, error=error, hoy=date.today().isoformat())
+    return panel(
+        "panel/servicio_cliente.html",
+        "Agendar nuevo servicio",
+        "Completa los pasos para agendar tu servicio.",
+        tipos=tipos,
+        empleados=empleados,
+        form=form,
+        error=error,
+        hoy=date.today().isoformat(),
+        hora_apertura=HORA_APERTURA.strftime("%H:%M"),
+        hora_cierre=HORA_CIERRE.strftime("%H:%M"),
+    )
 
 
 def _crear_reserva(cli, f):
@@ -206,6 +268,9 @@ def _crear_reserva(cli, f):
         return "Elige la fecha y la hora de tu cita."
     if momento < datetime.now().replace(second=0, microsecond=0):
         return "La cita no puede ser en una fecha u hora que ya pasó."
+    error_horario = validar_horario_reserva(momento, tipo.duracion_min)
+    if error_horario:
+        return error_horario
 
     empleado = None
     if f["empleado"]:

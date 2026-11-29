@@ -137,6 +137,26 @@ def test_reglas_de_reserva_del_cliente(app):
         assert Servicio.query.filter_by(id_reserva=rid).first() is None
 
 
+def test_horario_de_atencion_cliente_y_fin_del_servicio(app):
+    cliente = Nav(app)
+    cliente.registrar("Ana Ruiz", "ana@correo.com")
+
+    fuera_antes = texto(reservar(cliente, placa="AAA111", hora="07:59"))
+    assert "8:00 a. m. a 10:00 p. m." in fuera_antes
+
+    apertura = texto(reservar(cliente, placa="AAA111", hora="08:00"))
+    assert "agendada con éxito" in apertura
+
+    ultimo_turno_valido = texto(reservar(cliente, placa="AAA111", hora="21:40"))
+    assert "agendada con éxito" in ultimo_turno_valido
+
+    despues_del_cierre = texto(reservar(cliente, placa="AAA111", hora="21:41"))
+    assert "debe finalizar dentro de ese horario" in despues_del_cierre
+
+    inicio_al_cierre = texto(reservar(cliente, placa="AAA111", hora="22:00"))
+    assert "debe finalizar dentro de ese horario" in inicio_al_cierre
+
+
 def test_agenda_admin_crud(app, admin):
     c = Nav(app); c.registrar("Ana Ruiz", "ana@correo.com")
     base = {"cliente": 1, "placa": "BBB222", "tipo": 2, "empleado": 1, "fecha": MANANA, "hora": "09:00", "estado": "Confirmada"}
@@ -154,6 +174,25 @@ def test_agenda_admin_crud(app, admin):
     with app.app_context():
         assert db.session.get(Reserva, rid).servicio is None
     assert "Cita eliminada" in texto(admin.post(f"/agenda/{rid}/eliminar"))
+    with app.app_context():
+        assert Reserva.query.count() == 0
+
+
+def test_agenda_admin_rechaza_horarios_fuera_de_atencion(app, admin):
+    cliente = Nav(app)
+    cliente.registrar("Ana Ruiz", "ana@correo.com")
+    datos = {
+        "cliente": 1,
+        "placa": "BBB222",
+        "tipo": 2,
+        "empleado": 1,
+        "fecha": MANANA,
+        "hora": "22:01",
+        "estado": "Confirmada",
+    }
+
+    respuesta = admin.post("/agenda/nueva", datos)
+    assert "debe finalizar dentro de ese horario" in texto(respuesta)
     with app.app_context():
         assert Reserva.query.count() == 0
 

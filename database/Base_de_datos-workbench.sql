@@ -28,34 +28,6 @@ CREATE TABLE IF NOT EXISTS usuarios (
     UNIQUE KEY uq_usuarios_email (email)
 ) ENGINE=InnoDB COMMENT='Cuentas de acceso de JASSHINE';
 
--- Compatibilidad con instalaciones anteriores que ya tenían usuarios.
-SET @base_actual = DATABASE();
-SET @agregar_documento = (
-    SELECT IF(COUNT(*) = 0,
-        'ALTER TABLE usuarios ADD COLUMN documento VARCHAR(40) NULL',
-        'SELECT 1')
-    FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA = @base_actual
-      AND TABLE_NAME = 'usuarios'
-      AND COLUMN_NAME = 'documento'
-);
-PREPARE sentencia_documento FROM @agregar_documento;
-EXECUTE sentencia_documento;
-DEALLOCATE PREPARE sentencia_documento;
-
-SET @crear_indice_documento = (
-    SELECT IF(COUNT(*) = 0,
-        'ALTER TABLE usuarios ADD UNIQUE KEY uq_usuarios_documento (documento)',
-        'SELECT 1')
-    FROM information_schema.STATISTICS
-    WHERE TABLE_SCHEMA = @base_actual
-      AND TABLE_NAME = 'usuarios'
-      AND INDEX_NAME = 'uq_usuarios_documento'
-);
-PREPARE sentencia_indice_documento FROM @crear_indice_documento;
-EXECUTE sentencia_indice_documento;
-DEALLOCATE PREPARE sentencia_indice_documento;
-
 -- Tabla tokens_recuperacion: almacena únicamente el hash de cada enlace temporal.
 CREATE TABLE IF NOT EXISTS tokens_recuperacion (
     id_token INT NOT NULL AUTO_INCREMENT,

@@ -165,7 +165,32 @@ def test_admin_crea_empleado_con_contrasena_y_el_empleado_entra(app):
     emp = app.test_client()
     assert login(emp, "pedro@jasshine.co", "pedro12345", "empleado").status_code == 302
     html = texto(emp.get("/inicio/"))
-    assert "Pedro Lavador" in html and "Juan Esteban" not in html.split("Cerrar sesión")[0].split("who-name")[1][:60]
+    assert 'class="profile-name">Pedro Lavador</div>' in html
+    assert 'class="who"' not in html
+    assert "notification-toggle" in html
+
+
+def test_notificaciones_muestran_servicios_pendientes_y_asignados(app):
+    adm = admin(app)
+    assert crear_empleado(adm).status_code == 302
+    emp = app.test_client()
+    assert login(emp, "pedro@jasshine.co", "pedro12345", "empleado").status_code == 302
+    with app.app_context():
+        eid = Empleado.query.filter_by(email="pedro@jasshine.co").one().id_empleado
+
+    cli = app.test_client()
+    registrar(cli)
+    assert reservar(cli, eid).status_code == 302
+
+    notificaciones_cliente = cli.get("/servicio/notificaciones").get_json()
+    assert notificaciones_cliente["total"] == 1
+    assert notificaciones_cliente["notificaciones"][0]["titulo"] == "Servicio asignado"
+    assert "WPQ 341" in notificaciones_cliente["notificaciones"][0]["detalle"]
+
+    notificaciones_empleado = emp.get("/servicio/notificaciones").get_json()
+    assert notificaciones_empleado["total"] == 1
+    assert notificaciones_empleado["notificaciones"][0]["titulo"] == "Servicio asignado"
+    assert "Ana Torres" in notificaciones_empleado["notificaciones"][0]["detalle"]
 
 
 def test_admin_activa_a_un_empleado_de_ejemplo_desde_usuarios(app):

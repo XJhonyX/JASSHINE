@@ -20,6 +20,7 @@
              {% if c.type != 'password' %}value="{{ c.value }}"{% endif %}
              {% if c.placeholder %}placeholder="{{ c.placeholder }}"{% endif %}
              {% if c.min is defined %}min="{{ c.min }}"{% endif %}
+             {% if c.max is defined %}max="{{ c.max }}"{% endif %}
              {% if c.step is defined %}step="{{ c.step }}"{% endif %}
              {% if c.minlength is defined %}minlength="{{ c.minlength }}"{% endif %}
              {% if c.type == 'password' %}autocomplete="new-password"{% endif %}

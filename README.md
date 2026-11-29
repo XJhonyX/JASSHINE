@@ -2,6 +2,16 @@
 
 Aplicación web en Python / Flask con persistencia en MySQL mediante SQLAlchemy. El esquema y los datos de demostración están en [database/Base_de_datos-workbench.sql](database/Base_de_datos-workbench.sql). Flask sirve las plantillas y recursos de `frontend/`.
 
+## Crear la base de datos desde cero
+
+Ejecuta [database/Base_de_datos-workbench.sql](database/Base_de_datos-workbench.sql). Este script contiene el esquema completo con todas las tablas y columnas:
+
+```powershell
+mysql -u root -p jasshine < database/Base_de_datos-workbench.sql
+```
+
+En MySQL Workbench, abre el archivo, selecciona todo y ejecuta el script.
+
 ## Configurar MySQL
 
 1. Copia `.env.example` como `.env` y ajusta las credenciales de tu servidor MySQL.

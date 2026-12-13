@@ -1,41 +1,25 @@
 # JASSHINE — Lavadero Inteligente
 
-Aplicación web en Python / Flask con persistencia en MySQL mediante SQLAlchemy. El esquema y los datos de demostración están en [database/Base_de_datos-workbench.sql](database/Base_de_datos-workbench.sql). Flask sirve las plantillas y recursos de `frontend/`.
+Aplicación web en Python / Flask con persistencia en PostgreSQL mediante SQLAlchemy. Flask sirve las plantillas y recursos de `frontend/`.
 
-## Crear la base de datos desde cero
+## Configurar PostgreSQL
 
-Ejecuta [database/Base_de_datos-workbench.sql](database/Base_de_datos-workbench.sql). Este script contiene el esquema completo con todas las tablas y columnas:
+1. Crea una base PostgreSQL y copia `.env.example` como `.env`, ajustando `DATABASE_URL`, por ejemplo `postgresql+psycopg://usuario:clave@localhost:5432/jasshine`.
+2. Instala dependencias con `pip install -r requirements.txt` y ejecuta `python app.py` o `iniciar.bat`.
+3. Codifica como URL los caracteres reservados de la contraseña. Render entrega una URL `postgresql://`; la aplicación la adapta automáticamente al controlador `psycopg`.
+4. Genera `JWT_SECRETO` con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Mantén las claves privadas fuera del repositorio.
 
-```powershell
-mysql -u root -p jasshine < database/Base_de_datos-workbench.sql
+La aplicación crea las tablas que falten al iniciar. Para cargar cuentas y datos de demostración en una base vacía, configura `DATABASE_URL` y ejecuta:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/Base_de_datos-postgresql.sql
 ```
 
-En MySQL Workbench, abre el archivo, selecciona todo y ejecuta el script.
-
-## Configurar MySQL
-
-1. Copia `.env.example` como `.env` y ajusta las credenciales de tu servidor MySQL.
-2. Ejecuta `database/Base_de_datos-workbench.sql` desde MySQL Workbench para crear el esquema y los datos de prueba. También puedes crear la base y dejar que la aplicación genere las tablas al iniciar.
-3. Instala dependencias con `pip install -r requirements.txt` y ejecuta `python app.py` o `iniciar.bat`.
-
-La aplicación acepta `DATABASE_URL` (por ejemplo, `mysql+pymysql://usuario:clave@127.0.0.1:3306/jasshine?charset=utf8mb4`) o estas variables separadas:
-
-```powershell
-$env:MYSQL_HOST = "127.0.0.1"
-$env:MYSQL_PORT = "3306"
-$env:MYSQL_USER = "root"
-$env:MYSQL_PASSWORD = 
-$env:MYSQL_DATABASE = "jasshine"
-$env:JASSHINE_SECRET = "reemplaza-por-una-clave-aleatoria-larga"
-$env:JWT_SECRETO = "genera-un-secreto-aleatorio-de-32-caracteres-o-mas"
-python app.py
-```
-
-Si la contraseña contiene caracteres reservados al usar `DATABASE_URL`, codifícalos para URL. Genera `JWT_SECRETO` con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. La aplicación crea las tablas que falten. En una base existente ejecuta el SQL para agregar `usuarios.documento` antes de usar este login. Para un entorno público, cambia las contraseñas de demostración y configura claves privadas para las sesiones y JWT.
+Este script crea tablas y datos de ejemplo; no copia registros desde una base MySQL existente. La aplicación tampoco conserva datos locales al cambiar de motor: exporta y migra por separado cualquier información que necesites conservar antes de apuntar el servicio a PostgreSQL.
 
 ## Usuarios de prueba
 
-El SQL crea un administrador, dos clientes y dos trabajadores. Las contraseñas están guardadas como hashes en la base:
+El script PostgreSQL crea un administrador, dos clientes y dos trabajadores. Las contraseñas están guardadas como hashes en la base:
 
 | Rol | Correo | Contraseña |
 |---|---|---|
@@ -53,7 +37,7 @@ El formulario usa `POST /api/autenticacion/login`; el identificador puede ser co
 
 El registro web crea cuentas de cliente, solicita documento y aplica una contraseña con mayúscula, minúscula y número. La API sigue la forma común `{ "exito": bool, "mensaje": "...", "datos": ... }`.
 
-La recuperación utiliza `POST /api/autenticacion/recuperar` y `POST /api/autenticacion/restablecer`. Los tokens aleatorios vencen en 15 minutos, se guarda solo SHA-256 en MySQL y cada enlace sirve una sola vez. Por defecto `CORREO_MODO=consola` imprime el enlace en la terminal; para correo real configura:
+La recuperación utiliza `POST /api/autenticacion/recuperar` y `POST /api/autenticacion/restablecer`. Los tokens aleatorios vencen en 15 minutos, se guarda solo SHA-256 en PostgreSQL y cada enlace sirve una sola vez. Por defecto `CORREO_MODO=consola` imprime el enlace en la terminal; para correo real configura:
 
 ```dotenv
 CORREO_MODO=smtp
@@ -89,22 +73,20 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Las pruebas usan SQLite en memoria y no necesitan una instancia MySQL.
+Las pruebas usan SQLite en memoria y no necesitan una instancia PostgreSQL.
 
 ## Publicación
 
-Configura `DATABASE_URL` o `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD` y `MYSQL_DATABASE`, además de `JASSHINE_SECRET`, en el panel seguro del hosting. Usa un usuario MySQL con permisos mínimos, activa HTTPS y ejecuta Flask detrás de un servidor WSGI. No incluyas credenciales en el repositorio.
+Configura `DATABASE_URL`, `JASSHINE_SECRET` y `JWT_SECRETO` en el panel seguro del hosting. Usa HTTPS y ejecuta Flask detrás de un servidor WSGI. No incluyas credenciales en el repositorio.
 
 ### Desplegar en Render
 
-El repositorio incluye `render.yaml` para crear el servicio web con un Blueprint.
+El repositorio incluye `render.yaml` para crear el servicio web con un Blueprint. El Blueprint solicita la URL de la base como variable secreta para no crear una base de pago sin tu confirmación.
 
-1. Prepara una base MySQL accesible desde internet y ejecuta `database/Base_de_datos-workbench.sql`.
-2. Sube los cambios a GitHub.
-3. En Render, abre **Blueprints**, selecciona **New Blueprint** y conecta el repositorio.
-4. Define estas variables cuando Render las solicite:
-   - `DATABASE_URL`: URL completa en formato `mysql+pymysql://usuario:clave@host:3306/jasshine?charset=utf8mb4`. Codifica caracteres reservados de la contraseña.
-   - `URL_BASE_APLICACION`: URL pública que Render asignará al servicio, por ejemplo `https://jasshine.onrender.com`.
-5. Render genera automáticamente `JASSHINE_SECRET` y `JWT_SECRETO` y despliega con Gunicorn.
+1. En Render, crea una base **PostgreSQL** en la misma región que el servicio web y copia su **Internal Database URL**.
+2. En **Blueprints**, selecciona **New Blueprint** y conecta el repositorio y la rama con estos cambios.
+3. Cuando Render solicite variables, pega la URL interna en `DATABASE_URL` y completa `URL_BASE_APLICACION` con el dominio que asignarás al servicio, por ejemplo `https://jasshine.onrender.com`.
+4. Render genera `JASSHINE_SECRET` y `JWT_SECRETO`, instala `psycopg` y despliega con Gunicorn. Al arrancar, la aplicación crea las tablas y los datos iniciales si la base está vacía. El administrador inicial es `admin@jasshine.co` con contraseña `Admin12345`; cámbiala inmediatamente.
+5. Si quieres las cuentas de prueba descritas arriba, ejecuta el script PostgreSQL contra la base antes del primer arranque. No uses cuentas de demostración en producción.
 
-Render no ofrece MySQL administrado de forma nativa. Para Render PostgreSQL habría que migrar el proyecto y añadir el controlador correspondiente.
+La conexión a una base PostgreSQL Render debe usar la URL interna; no publiques la contraseña ni agregues la URL al repositorio.

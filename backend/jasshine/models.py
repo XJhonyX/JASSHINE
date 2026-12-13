@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from flask import abort
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, false, func, or_, true
 from sqlalchemy.orm import Query
 
 ROLES = ("admin", "empleado", "cliente")
@@ -192,7 +192,7 @@ class TokenRecuperacion(db.Model):
     )
     token_hash = db.Column(db.String(64), nullable=False, unique=True)
     fecha_expiracion = db.Column(db.DateTime, nullable=False)
-    usado = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    usado = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
 
 
 class Cliente(db.Model):
@@ -278,7 +278,7 @@ class TipoServicio(db.Model):
     descripcion = db.Column(db.String(255))
     precio = db.Column(db.Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     duracion_min = db.Column(db.Integer)
-    activo = db.Column(db.Boolean, nullable=False, default=True, server_default="1")
+    activo = db.Column(db.Boolean, nullable=False, default=True, server_default=true())
 
 
 class Reserva(db.Model):
@@ -371,7 +371,7 @@ class Comision(db.Model):
     fecha_calculo = db.Column(
         db.DateTime, nullable=False, default=datetime.now, server_default=db.func.now(),
     )
-    pagada = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    pagada = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
 
     @property
     def servicio(self):
@@ -394,7 +394,7 @@ class Recibo(db.Model):
         db.DateTime, nullable=False, default=datetime.now, server_default=db.func.now(),
     )
     total = db.Column(db.Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
-    email_enviado = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    email_enviado = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
     estado = db.Column(db.String(30), nullable=False, default="Pendiente", server_default="Pendiente")
 
     @property
@@ -424,7 +424,7 @@ class Preferencia(db.Model):
         db.Integer, db.ForeignKey("usuarios.id_usuario", ondelete="CASCADE"), nullable=False,
     )
     clave = db.Column(db.String(60), nullable=False)
-    valor = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    valor = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
 
 
 for _model in (

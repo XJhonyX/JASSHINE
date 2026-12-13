@@ -10,36 +10,36 @@ from backend.jasshine import _database_uri
 from backend.jasshine import create_app
 
 
-def test_app_requires_mysql_configuration(monkeypatch):
+def test_app_requires_postgresql_database_url(monkeypatch):
     monkeypatch.setattr(jasshine, "load_dotenv", lambda *args, **kwargs: None)
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.delenv("MYSQL_USER", raising=False)
-    monkeypatch.delenv("MYSQL_DATABASE", raising=False)
     monkeypatch.setenv("JWT_SECRETO", "test-jwt-secret-that-is-at-least-thirty-two-characters")
-    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+    with pytest.raises(RuntimeError, match="PostgreSQL"):
         create_app()
 
 
-def test_mysql_environment_builds_encoded_pymysql_uri(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.setenv("MYSQL_USER", "jasshine_app")
-    monkeypatch.setenv("MYSQL_PASSWORD", "p@ss:word")
-    monkeypatch.setenv("MYSQL_HOST", "db.example.test")
-    monkeypatch.setenv("MYSQL_PORT", "3307")
-    monkeypatch.setenv("MYSQL_DATABASE", "jasshine")
+@pytest.mark.parametrize(
+    "database_url",
+    [
+        "postgres://jasshine_app:p%40ss%3Aword@db.example.test:5432/jasshine",
+        "postgresql://jasshine_app:p%40ss%3Aword@db.example.test:5432/jasshine",
+    ],
+)
+def test_render_postgresql_url_uses_psycopg_driver(monkeypatch, database_url):
+    monkeypatch.setenv("DATABASE_URL", database_url)
 
     url = make_url(_database_uri())
 
-    assert url.drivername == "mysql+pymysql"
+    assert url.drivername == "postgresql+psycopg"
     assert url.username == "jasshine_app"
     assert url.password == "p@ss:word"
     assert url.host == "db.example.test"
-    assert url.port == 3307
+    assert url.port == 5432
     assert url.database == "jasshine"
 
 
-def test_mysql_script_has_hashed_admin_client_and_worker_accounts():
-    sql_file = Path(__file__).resolve().parents[1] / "database" / "Base_de_datos-workbench.sql"
+def test_postgresql_script_has_hashed_admin_client_and_worker_accounts():
+    sql_file = Path(__file__).resolve().parents[1] / "database" / "Base_de_datos-postgresql.sql"
     sql = sql_file.read_text(encoding="utf-8")
     rows = re.findall(
         r"\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'(admin|cliente|empleado)',\s*'activo'\)",

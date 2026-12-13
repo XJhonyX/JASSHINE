@@ -3,7 +3,7 @@ JASSHINE - GUIA DEL CODIGO DEL PROYECTO
 
 Este documento describe como esta organizado el proyecto y que responsabilidad
 tiene cada parte. La aplicacion esta escrita en Python, usa Flask para atender
-las solicitudes web y SQLAlchemy con MySQL para guardar los datos. Las paginas
+las solicitudes web y SQLAlchemy con PostgreSQL para guardar los datos. Las paginas
 HTML se procesan en el servidor con plantillas Jinja.
 
 1. ESTRUCTURA GENERAL
@@ -34,12 +34,12 @@ tests/
     negocio.
 
 .env
-    Configuracion privada para el desarrollo local: credenciales MySQL y clave
+    Configuracion privada para el desarrollo local: URL PostgreSQL y clave
     de sesiones. No se debe subir a Git ni compartir.
 
 instance/
     Guarda la clave local usada para firmar las sesiones si no se configura
-    JASSHINE_SECRET. Los datos de negocio se almacenan en MySQL.
+    JASSHINE_SECRET. Los datos de negocio se almacenan en PostgreSQL.
 
 requirements.txt
     Dependencias Python que se instalan para ejecutar la aplicacion.
@@ -79,34 +79,29 @@ requirements.txt incluye:
         Framework web: rutas, solicitudes, respuestas, sesiones y plantillas.
     Flask-SQLAlchemy y SQLAlchemy
         Mapeo de modelos y consultas relacionales.
-    PyMySQL
-        Controlador para conectar la aplicacion con MySQL.
+    psycopg
+        Controlador para conectar la aplicacion con PostgreSQL.
     python-dotenv
         Lee las variables definidas en el archivo .env local.
 
-La aplicacion requiere DATABASE_URL o MYSQL_USER y MYSQL_DATABASE; si falta la
-configuracion de MySQL, falla claramente al iniciar. El nombre de la base se
-define en la URL o en MYSQL_DATABASE. La clave de sesion se toma de
+La aplicacion requiere DATABASE_URL; si falta la configuracion de PostgreSQL,
+falla claramente al iniciar. El nombre de la base se define en la URL. La clave de sesion se toma de
 JASSHINE_SECRET o se genera localmente en instance/secret.key. En produccion,
-configura las credenciales de MySQL y JASSHINE_SECRET como secretos/variables
+configura la URL de PostgreSQL y JASSHINE_SECRET como secretos/variables
 privadas del hosting. No subas el .env a Git.
 
 Contenido esperado del .env local:
-    MYSQL_HOST=127.0.0.1
-    MYSQL_PORT=3306
-    MYSQL_USER=jasshine_app
-    MYSQL_PASSWORD=una-clave-privada
-    MYSQL_DATABASE=jasshine
+    DATABASE_URL=postgresql+psycopg://jasshine_app:clave@127.0.0.1:5432/jasshine
     JASSHINE_SECRET=una-clave-aleatoria-larga
 
 El archivo .env debe estar en la carpeta raiz del proyecto, al mismo nivel que
-app.py y requirements.txt. Crea la base y un usuario MySQL con permisos solo
-sobre ella. DATABASE_URL puede usarse en lugar de las variables MYSQL_*; si la
-contrasena contiene caracteres reservados en una URL, codificalos para URL.
+app.py y requirements.txt. Crea la base y un usuario PostgreSQL con permisos
+solo sobre ella. Si la contrasena contiene caracteres reservados en una URL,
+codificalos para URL.
 Para desarrollo local, abre una terminal en la raiz del proyecto y ejecuta
 iniciar.bat o python app.py desde el entorno virtual. Para VS Code, selecciona
 el interprete de .venv y ejecuta app.py; ambos arranques leen el mismo .env.
-Al publicar, define la conexion a MySQL y JASSHINE_SECRET en el panel seguro
+Al publicar, define la conexion a PostgreSQL y JASSHINE_SECRET en el panel seguro
 del hosting. No subas el .env a Git ni lo uses en el hosting como sustituto de
 sus secretos.
 
@@ -116,14 +111,14 @@ sus secretos.
 
 create_app es la fabrica de la aplicacion. Esta forma permite crear
 aplicaciones con configuraciones distintas; las pruebas usan SQLite en memoria
-para no conectarse a una instancia MySQL real.
+para no conectarse a una instancia PostgreSQL real.
 
 En orden general, create_app:
     1. Carga .env desde la carpeta raiz, sin reemplazar variables existentes.
     2. Crea la instancia Flask y la carpeta instance si no existe.
     3. Configura la clave secreta, la conexion SQLAlchemy y las cookies.
     4. Aplica la configuracion adicional recibida, si la hay.
-    5. Inicializa la conexion MySQL y registra filtros y valores globales de Jinja.
+    5. Inicializa la conexion PostgreSQL y registra filtros y valores globales de Jinja.
     6. Importa y registra los blueprints de las rutas.
     7. Comprueba el token CSRF antes de procesar cada solicitud POST.
     8. Prepara datos globales de plantillas como el usuario, el menu y los
@@ -140,14 +135,14 @@ definir JASSHINE_SECRET con un valor secreto y unico y desactivar la depuracion.
 
 db es la extension Flask-SQLAlchemy que gestiona el motor y las sesiones
 relacionales. Los modelos heredan de db.Model y declaran columnas, claves
-primarias, restricciones e indices en MySQL. Las operaciones add, flush,
+primarias, restricciones e indices en PostgreSQL. Las operaciones add, flush,
 commit y rollback de SQLAlchemy son usadas por las rutas.
 
 Tablas creadas por la aplicacion:
     usuarios, clientes, vehiculos, empleados, tipos_servicio, reservas,
     servicios, comisiones, recibos, negocio y preferencias.
 Las claves foraneas vinculan los registros relacionados y los identificadores
-se generan con AUTO_INCREMENT.
+se generan con secuencias de PostgreSQL.
 
 Modelos:
 
@@ -457,9 +452,9 @@ test_negocio.py
 
 test_database.py
     Comprueba que la aplicacion exige configuracion de base de datos y genera
-    correctamente la URI del controlador MySQL.
+    correctamente la URI del controlador PostgreSQL.
 
-Las pruebas no necesitan una instancia MySQL. pytest es el ejecutor;
+Las pruebas no necesitan una instancia PostgreSQL. pytest es el ejecutor;
 para instalar las dependencias de desarrollo se usa pip install -r
 requirements-dev.txt; luego se ejecuta python -m pytest -q.
 
@@ -492,7 +487,7 @@ requirements-dev.txt; luego se ejecuta python -m pytest -q.
     - CSRF: token validado en los formularios POST.
     - Validacion: las rutas comprueban datos recibidos antes de guardar.
     - Pruebas: los flujos principales se pueden comprobar con pytest.
-    - Configuracion externa: para desarrollo local, las credenciales MySQL y
+    - Configuracion externa: para desarrollo local, las credenciales PostgreSQL y
       las claves se leen de .env; para publicar, se configuran como variables
       privadas en el hosting.
 
@@ -505,6 +500,6 @@ Notas para un despliegue real:
     - El JWT se guarda en sessionStorage y vence en dos horas por defecto
       (30 dias con «Recordar este dispositivo»).
     - La aplicacion crea tablas faltantes al iniciar. El esquema y los usuarios
-      de prueba se pueden cargar desde database/Base_de_datos-workbench.sql.
+      de prueba se pueden cargar desde database/Base_de_datos-postgresql.sql.
 
 FIN DE LA GUIA

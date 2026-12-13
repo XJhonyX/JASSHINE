@@ -7,7 +7,6 @@ from datetime import timedelta
 from flask import Flask, render_template
 from flask import jsonify, request
 from dotenv import load_dotenv
-from sqlalchemy.engine import URL
 from sqlalchemy.exc import OperationalError
 
 from .helpers import registrar_filtros
@@ -33,23 +32,13 @@ def _secret_key(instance_path):
 def _database_uri():
     uri = os.environ.get("DATABASE_URL")
     if uri:
-        if uri.startswith("mysql://"):
-            return uri.replace("mysql://", "mysql+pymysql://", 1)
+        if uri.startswith("postgres://"):
+            return uri.replace("postgres://", "postgresql+psycopg://", 1)
+        if uri.startswith("postgresql://"):
+            return uri.replace("postgresql://", "postgresql+psycopg://", 1)
         return uri
 
-    user = os.environ.get("MYSQL_USER")
-    database = os.environ.get("MYSQL_DATABASE")
-    if not user or not database:
-        return None
-    return URL.create(
-        "mysql+pymysql",
-        username=user,
-        password=os.environ.get("MYSQL_PASSWORD", ""),
-        host=os.environ.get("MYSQL_HOST", "127.0.0.1"),
-        port=int(os.environ.get("MYSQL_PORT", "3306")),
-        database=database,
-        query={"charset": "utf8mb4"},
-    ).render_as_string(hide_password=False)
+    return None
 
 
 def create_app(config=None):
@@ -101,7 +90,7 @@ def create_app(config=None):
         raise RuntimeError("Configura SMTP_SERVIDOR, SMTP_USUARIO, SMTP_CLAVE y CORREO_REMITENTE.")
     if not app.config.get("SQLALCHEMY_DATABASE_URI"):
         raise RuntimeError(
-            "Falta DATABASE_URL o la configuración MYSQL_USER y MYSQL_DATABASE."
+            "Falta configurar DATABASE_URL con la conexión a PostgreSQL."
         )
     db.init_app(app)
     registrar_filtros(app)
@@ -111,6 +100,10 @@ def create_app(config=None):
     registrar_modulos(app)
 
     app.before_request(verificar_csrf)
+
+    @app.get("/health")
+    def health():
+        return jsonify({"estado": "ok"}), 200
 
     @app.context_processor
     def contexto_global():

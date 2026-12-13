@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: jasshine
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 2 --timeout 120 --bind 0.0.0.0:$PORT app:app
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: JASSHINE_SECRET
+        generateValue: true
+      - key: JWT_SECRETO
+        generateValue: true
+      - key: JASSHINE_DEBUG
+        value: "0"
+      - key: CORREO_MODO
+        value: consola
+      - key: DATABASE_URL
+        sync: false
+      - key: URL_BASE_APLICACION
+        sync: false

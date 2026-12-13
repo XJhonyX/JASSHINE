@@ -1,8 +1,8 @@
 GUIA DEL CODIGO DEL PROYECTO JASSHINE
 =====================================
 
-La aplicacion utiliza Python, Flask y MySQL. SQLAlchemy mapea las tablas y
-gestiona las sesiones; PyMySQL conecta el servidor Flask con MySQL.
+La aplicacion utiliza Python, Flask y PostgreSQL. SQLAlchemy mapea las tablas y
+gestiona las sesiones; psycopg conecta el servidor Flask con PostgreSQL.
 
 ESTRUCTURA
 ----------
@@ -24,8 +24,8 @@ backend/jasshine/
     views/
         Rutas de agenda, usuarios, empleados, servicios, finanzas y paneles.
 
-database/Base_de_datos-workbench.sql
-    Crea la base jasshine, las tablas relacionales y los usuarios de prueba.
+database/Base_de_datos-postgresql.sql
+    Crea las tablas relacionales y carga usuarios de prueba en una base existente.
 
 frontend/
     templates/
@@ -36,19 +36,18 @@ frontend/
 tests/
     Pruebas automatizadas con SQLite en memoria.
 
-CONFIGURAR MYSQL
+CONFIGURAR POSTGRESQL
 ----------------
 
-1. Copia .env.example como .env y configura MYSQL_HOST, MYSQL_PORT,
-   MYSQL_USER, MYSQL_PASSWORD y MYSQL_DATABASE. Tambien se puede usar
-   DATABASE_URL.
-2. Ejecuta database/Base_de_datos-workbench.sql en MySQL Workbench para crear
-   el esquema y los datos de demostracion.
+1. Copia .env.example como .env y configura DATABASE_URL con la URL de
+   conexion PostgreSQL.
+2. Opcionalmente, ejecuta database/Base_de_datos-postgresql.sql en la base
+   para crear el esquema y los datos de demostracion.
 3. Instala dependencias con pip install -r requirements.txt.
 4. Ejecuta python app.py o iniciar.bat y abre http://127.0.0.1:5000.
 
-La aplicacion crea tablas faltantes al iniciar, pero no crea el usuario MySQL
-ni una base de datos a la que el usuario no tenga permisos.
+La aplicacion crea tablas faltantes al iniciar, pero la base PostgreSQL debe
+existir y el usuario configurado debe tener permisos sobre ella.
 
 TABLAS
 ------
@@ -90,4 +89,4 @@ Instala requirements-dev.txt y ejecuta:
 
     python -m pytest -q
 
-Las pruebas usan SQLite en memoria y no requieren una instancia MySQL.
+Las pruebas usan SQLite en memoria y no requieren una instancia PostgreSQL.

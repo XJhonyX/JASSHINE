@@ -112,6 +112,10 @@ def create_app(config=None):
 
     app.before_request(verificar_csrf)
 
+    @app.get("/health")
+    def health():
+        return jsonify({"estado": "ok"}), 200
+
     @app.context_processor
     def contexto_global():
         u = usuario_actual()

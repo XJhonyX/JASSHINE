@@ -94,3 +94,17 @@ Las pruebas usan SQLite en memoria y no necesitan una instancia MySQL.
 ## Publicación
 
 Configura `DATABASE_URL` o `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD` y `MYSQL_DATABASE`, además de `JASSHINE_SECRET`, en el panel seguro del hosting. Usa un usuario MySQL con permisos mínimos, activa HTTPS y ejecuta Flask detrás de un servidor WSGI. No incluyas credenciales en el repositorio.
+
+### Desplegar en Render
+
+El repositorio incluye `render.yaml` para crear el servicio web con un Blueprint.
+
+1. Prepara una base MySQL accesible desde internet y ejecuta `database/Base_de_datos-workbench.sql`.
+2. Sube los cambios a GitHub.
+3. En Render, abre **Blueprints**, selecciona **New Blueprint** y conecta el repositorio.
+4. Define estas variables cuando Render las solicite:
+   - `DATABASE_URL`: URL completa en formato `mysql+pymysql://usuario:clave@host:3306/jasshine?charset=utf8mb4`. Codifica caracteres reservados de la contraseña.
+   - `URL_BASE_APLICACION`: URL pública que Render asignará al servicio, por ejemplo `https://jasshine.onrender.com`.
+5. Render genera automáticamente `JASSHINE_SECRET` y `JWT_SECRETO` y despliega con Gunicorn.
+
+Render no ofrece MySQL administrado de forma nativa. Para Render PostgreSQL habría que migrar el proyecto y añadir el controlador correspondiente.

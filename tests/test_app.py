@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 
 from backend.jasshine import create_app
-from backend.jasshine.models import Comision, Empleado, Recibo, Reserva, Servicio, Usuario, db
+from backend.jasshine.models import Comision, Empleado, Recibo, Reserva, Servicio, Usuario, Vehiculo, db
 
 MANANA = (date.today() + timedelta(days=1)).isoformat()
 
@@ -185,7 +185,7 @@ def test_notificaciones_muestran_servicios_pendientes_y_asignados(app):
     notificaciones_cliente = cli.get("/servicio/notificaciones").get_json()
     assert notificaciones_cliente["total"] == 1
     assert notificaciones_cliente["notificaciones"][0]["titulo"] == "Servicio asignado"
-    assert "WPQ 341" in notificaciones_cliente["notificaciones"][0]["detalle"]
+    assert "XAT51G" in notificaciones_cliente["notificaciones"][0]["detalle"]
 
     notificaciones_empleado = emp.get("/servicio/notificaciones").get_json()
     assert notificaciones_empleado["total"] == 1
@@ -193,19 +193,19 @@ def test_notificaciones_muestran_servicios_pendientes_y_asignados(app):
     assert "Ana Torres" in notificaciones_empleado["notificaciones"][0]["detalle"]
 
 
-def test_admin_activa_a_un_empleado_de_ejemplo_desde_usuarios(app):
+def test_admin_activa_a_un_empleado_inicial_desde_usuarios(app):
     adm = admin(app)
     with app.app_context():
-        uid = Usuario.query.filter_by(email="juan@jasshine.co").one().id_usuario
+        uid = Usuario.query.filter_by(email="luis@jasshine.co").one().id_usuario
     assert post(adm, f"/usuarios/{uid}/editar", {
-        "nombre": "Juan Esteban", "email": "juan@jasshine.co", "rol": "empleado",
-        "estado": "activo", "password": "juan123456"}).status_code == 302
+        "nombre": "Luis Peña", "email": "luis@jasshine.co", "rol": "empleado",
+        "estado": "activo", "password": "luis123456"}).status_code == 302
     emp = app.test_client()
-    assert login(emp, "juan@jasshine.co", "juan123456", "empleado").status_code == 302
+    assert login(emp, "luis@jasshine.co", "luis123456", "empleado").status_code == 302
 
 
 # ------------------------------------------------------------ reserva completa
-def reservar(cli, empleado_id="", placa="WPQ 341", tipo=1, hora="10:00"):
+def reservar(cli, empleado_id="", placa="XAT51G", tipo=1, hora="10:00"):
     return post(cli, "/servicio/", {"tipo": tipo, "placa": placa, "fecha": MANANA, "hora": hora,
                                     "empleado": empleado_id}, follow_redirects=False)
 
@@ -223,7 +223,17 @@ def test_lavador_libre_confirma_de_una_vez_y_entra_a_su_cola(app):
         assert r.estado == "Confirmada" and r.id_empleado == eid
         assert r.servicio.estado == "En espera"
     html = texto(cli.get("/agenda/"))
-    assert "WPQ 341" in html and "Confirmada" in html
+    assert "XAT51G" in html and "Confirmada" in html
+
+
+def test_formulario_cliente_limita_la_placa_al_formato_requerido(app):
+    cli = app.test_client()
+    registrar(cli)
+
+    html = cli.get("/servicio/").get_data(as_text=True)
+    assert 'pattern="[A-Z]{3}[0-9]{2}[A-Z]"' in html
+    assert 'maxlength="6"' in html
+    assert "data-placa" in html
 
 
 def test_lavador_ocupado_deja_la_cita_en_cola(app):
@@ -264,24 +274,59 @@ def test_validaciones_de_la_reserva(app):
     registrar(cli)
     assert "placa" in texto(post(cli, "/servicio/", {"tipo": 1, "placa": "", "fecha": MANANA, "hora": "10:00"}))
     ayer = (date.today() - timedelta(days=1)).isoformat()
-    assert "ya pasó" in texto(post(cli, "/servicio/", {"tipo": 1, "placa": "AAA111", "fecha": ayer, "hora": "10:00"}))
-    assert "tipo de servicio" in texto(post(cli, "/servicio/", {"placa": "AAA111", "fecha": MANANA, "hora": "10:00"}))
+    assert "ya pasó" in texto(post(cli, "/servicio/", {"tipo": 1, "placa": "AAA11A", "fecha": ayer, "hora": "10:00"}))
+    assert "tipo de servicio" in texto(post(cli, "/servicio/", {"placa": "AAA11A", "fecha": MANANA, "hora": "10:00"}))
+
+
+def test_reserva_rechaza_placas_fuera_del_formato_y_normaliza_minasculas(app):
+    cli = app.test_client()
+    registrar(cli)
+    for placa in ("AAA111", "12ABC3"):
+        respuesta = texto(post(cli, "/servicio/", {
+            "tipo": 1, "placa": placa, "fecha": MANANA, "hora": "10:00",
+        }))
+        assert "3 letras, 2 números y una letra final" in respuesta
+
+    respuesta = post(cli, "/servicio/", {
+        "tipo": 1, "placa": "xat51g", "fecha": MANANA, "hora": "10:00",
+    })
+    assert respuesta.status_code == 302
+    with app.app_context():
+        assert Vehiculo.query.one().placa == "XAT51G"
+        assert Reserva.query.count() == 1
+
+
+def test_agenda_admin_rechaza_placa_fuera_del_formato(app):
+    adm = admin(app)
+    cli = app.test_client()
+    registrar(cli)
+    with app.app_context():
+        cliente_id = Usuario.query.filter_by(email="ana@correo.com").one().cliente.id_cliente
+
+    respuesta = texto(post(adm, "/agenda/nueva", {
+        "cliente": cliente_id, "placa": "AAA111", "tipo": 1, "empleado": "",
+        "fecha": MANANA, "hora": "10:00", "estado": "Pendiente",
+    }))
+    assert "3 letras, 2 números y una letra final" in respuesta
+    with app.app_context():
+        assert Vehiculo.query.count() == 0
+        assert Reserva.query.count() == 0
 
 
 def test_una_placa_no_se_comparte_entre_clientes(app):
     a, b = app.test_client(), app.test_client()
     registrar(a, "Ana", "ana@correo.com")
     registrar(b, "Beto", "beto@correo.com")
-    reservar(a, "", placa="ZZZ999")
-    assert "otro cliente" in texto(reservar(b, "", placa="ZZZ999"))
+    reservar(a, "", placa="ZZZ99Z")
+    assert "otro cliente" in texto(reservar(b, "", placa="ZZZ99Z"))
 
 
 def test_cada_cliente_solo_ve_sus_citas_y_puede_cancelar(app):
     a, b = app.test_client(), app.test_client()
     registrar(a, "Ana", "ana@correo.com")
     registrar(b, "Beto", "beto@correo.com")
-    reservar(a, "", placa="AAA111")
-    assert "AAA111" in texto(a.get("/agenda/")) and "AAA111" not in texto(b.get("/agenda/"))
+    reservar(a, "", placa="AAA11A")
+    assert "AAA11A" in texto(a.get("/agenda/")) and "AAA11A" not in texto(b.get("/agenda/"))
     with app.app_context():
         rid = Reserva.query.one().id_reserva
     assert post(b, f"/agenda/{rid}/cancelar").status_code == 403       # no es suya
@@ -301,7 +346,7 @@ def test_flujo_completo_lavado_comision_y_recibo(app):
     registrar(cli)
     reservar(cli, eid, tipo=2)                                    # Lavado completo $15.000
 
-    assert "WPQ 341" in texto(emp.get("/servicio/"))              # llegó a su cola
+    assert "XAT51G" in texto(emp.get("/servicio/"))              # llegó a su cola
     with app.app_context():
         sid = Servicio.query.one().id_servicio
     post(emp, f"/servicio/{sid}/iniciar")
@@ -413,7 +458,7 @@ def test_agenda_de_admin_crea_y_asigna_cola(app):
         from backend.jasshine.models import Cliente
         cid = Cliente.query.one().id_cliente
         eid = Empleado.query.filter_by(email="david@jasshine.co").one().id_empleado
-    assert post(adm, "/agenda/nueva", {"cliente": cid, "placa": "MNO456", "tipo": 1, "empleado": eid,
+    assert post(adm, "/agenda/nueva", {"cliente": cid, "placa": "MNO45A", "tipo": 1, "empleado": eid,
                                        "fecha": MANANA, "hora": "09:30", "estado": "Confirmada"}).status_code == 302
     with app.app_context():
         r = Reserva.query.one()
@@ -426,10 +471,10 @@ def test_configuracion_guarda_perfil_y_preferencias(app):
     c = app.test_client()
     registrar(c)
     post(c, "/configuracion/", {"accion": "perfil", "nombre": "Ana María Torres", "email": "ana@correo.com",
-                                "telefono": "3001112233", "moto": "Yamaha MT-03", "placa": "WPQ341",
+                                "telefono": "3001112233", "moto": "Yamaha MT-03", "placa": "XAT51G",
                                 "pref_promos": "on"})
     html = texto(c.get("/configuracion/"))
-    assert "Ana María Torres" in html and "3001112233" in html and "WPQ341" in html
+    assert "Ana María Torres" in html and "3001112233" in html and "XAT51G" in html
     assert re.search(r'name="pref_promos"[^>]*checked', html)
     assert not re.search(r'name="pref_recordatorios"[^>]*checked', html)   # desmarcada
     assert "Hola, Ana" in texto(c.get("/inicio/"))

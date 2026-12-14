@@ -145,58 +145,76 @@ CREATE TABLE IF NOT EXISTS preferencias (
     CONSTRAINT uq_preferencias_usuario_clave UNIQUE (id_usuario, clave)
 );
 
+DELETE FROM vehiculos
+WHERE placa IN ('TST-001', 'TST-002')
+  AND id_cliente IN (
+      SELECT c.id_cliente
+      FROM clientes c
+      JOIN usuarios u ON u.id_usuario = c.id_usuario
+      WHERE u.email IN ('cliente1@jasshine.co', 'cliente2@jasshine.co')
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM reservas
+      WHERE reservas.id_vehiculo = vehiculos.id_vehiculo
+  );
+
+DELETE FROM usuarios
+WHERE email IN (
+    'cliente1@jasshine.co',
+    'cliente2@jasshine.co',
+    'trabajador1@jasshine.co',
+    'trabajador2@jasshine.co'
+);
+
 INSERT INTO usuarios (nombre, documento, email, contrasena, rol, estado) VALUES
-    ('Administrador de prueba', '1000000000', 'admin@jasshine.co', '$2b$10$iVRAntmksNZ.VGCrXV23uu1wq/YQwAnJzAxXE2/P47Zus5Is3Y1Yi', 'admin', 'activo'),
-    ('Cliente de prueba 1', '1000000001', 'cliente1@jasshine.co', '$2b$10$4Yns/RUIOPI.QWTKEmj7sOeOFAHvZSXoVktQKrKPLXJFMqdUbhlQu', 'cliente', 'activo'),
-    ('Cliente de prueba 2', '1000000002', 'cliente2@jasshine.co', '$2b$10$QMMa.HLqf3H3oPenUwGqKOemWVX37B5G3Qb8qYkb9JdyKKfgCnn5i', 'cliente', 'activo'),
-    ('Trabajador de prueba 1', '1000000003', 'trabajador1@jasshine.co', '$2b$10$01CD8xdAbh.FhthDviuAzut.Fe1nAq1kEn6aElxVoYbQLS8xaY54G', 'empleado', 'activo'),
-    ('Trabajador de prueba 2', '1000000004', 'trabajador2@jasshine.co', '$2b$10$kWapEnjRyrJN.qlDPmKFPuAO/0K.S.7X4eF.PYX9PF6wZ12nE33DW', 'empleado', 'activo')
-ON CONFLICT (email) DO UPDATE SET
-    nombre = EXCLUDED.nombre,
-    documento = EXCLUDED.documento,
-    contrasena = EXCLUDED.contrasena,
-    rol = EXCLUDED.rol,
-    estado = EXCLUDED.estado;
+    ('Administrador', '1000000000', 'admin@jasshine.co', '$2b$10$iVRAntmksNZ.VGCrXV23uu1wq/YQwAnJzAxXE2/P47Zus5Is3Y1Yi', 'admin', 'activo')
+ON CONFLICT (email) DO NOTHING;
 
-INSERT INTO clientes (id_usuario, nombre, email, telefono)
-SELECT id_usuario, 'Cliente de prueba 1', 'cliente1@jasshine.co', '3000000001'
-FROM usuarios WHERE email = 'cliente1@jasshine.co'
-ON CONFLICT (id_usuario) DO UPDATE SET
-    nombre = EXCLUDED.nombre, email = EXCLUDED.email, telefono = EXCLUDED.telefono;
-
-INSERT INTO clientes (id_usuario, nombre, email, telefono)
-SELECT id_usuario, 'Cliente de prueba 2', 'cliente2@jasshine.co', '3000000002'
-FROM usuarios WHERE email = 'cliente2@jasshine.co'
-ON CONFLICT (id_usuario) DO UPDATE SET
-    nombre = EXCLUDED.nombre, email = EXCLUDED.email, telefono = EXCLUDED.telefono;
+INSERT INTO usuarios (nombre, documento, email, contrasena, rol, estado) VALUES
+    ('Juan Esteban', NULL, 'juan@jasshine.co', '', 'empleado', 'activo'),
+    ('Santiago Ariza', NULL, 'santiago@jasshine.co', '', 'empleado', 'activo'),
+    ('David Andrade', NULL, 'david@jasshine.co', '', 'empleado', 'activo'),
+    ('Maria Alejandra', NULL, 'maria@jasshine.co', '', 'empleado', 'activo'),
+    ('Camila Rojas', NULL, 'camila@jasshine.co', '', 'empleado', 'activo'),
+    ('Luis Peña', NULL, 'luis@jasshine.co', '', 'empleado', 'inactivo')
+ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
-SELECT id_usuario, 'Trabajador de prueba 1', 'trabajador1@jasshine.co',
-       '3000000003', 'Lavado general', 'Disponible'
-FROM usuarios WHERE email = 'trabajador1@jasshine.co'
-ON CONFLICT (id_usuario) DO UPDATE SET
-    nombre = EXCLUDED.nombre, email = EXCLUDED.email, telefono = EXCLUDED.telefono,
-    especialidad = EXCLUDED.especialidad, estado = EXCLUDED.estado;
+SELECT id_usuario, 'Juan Esteban', 'juan@jasshine.co', '+57 311 234 5678',
+       'Lavador senior', 'Disponible'
+FROM usuarios WHERE email = 'juan@jasshine.co'
+ON CONFLICT (id_usuario) DO NOTHING;
 
 INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
-SELECT id_usuario, 'Trabajador de prueba 2', 'trabajador2@jasshine.co',
-       '3000000004', 'Lavado y detallado', 'Disponible'
-FROM usuarios WHERE email = 'trabajador2@jasshine.co'
-ON CONFLICT (id_usuario) DO UPDATE SET
-    nombre = EXCLUDED.nombre, email = EXCLUDED.email, telefono = EXCLUDED.telefono,
-    especialidad = EXCLUDED.especialidad, estado = EXCLUDED.estado;
+SELECT id_usuario, 'Santiago Ariza', 'santiago@jasshine.co', '+57 300 456 7812',
+       'Lavador', 'En servicio'
+FROM usuarios WHERE email = 'santiago@jasshine.co'
+ON CONFLICT (id_usuario) DO NOTHING;
 
-INSERT INTO vehiculos (id_cliente, tipo, placa)
-SELECT c.id_cliente, 'Automovil', 'TST-001'
-FROM clientes c JOIN usuarios u ON u.id_usuario = c.id_usuario
-WHERE u.email = 'cliente1@jasshine.co'
-ON CONFLICT (placa) DO UPDATE SET id_cliente = EXCLUDED.id_cliente, tipo = EXCLUDED.tipo;
+INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
+SELECT id_usuario, 'David Andrade', 'david@jasshine.co', '+57 315 908 2231',
+       'Lavador', 'Disponible'
+FROM usuarios WHERE email = 'david@jasshine.co'
+ON CONFLICT (id_usuario) DO NOTHING;
 
-INSERT INTO vehiculos (id_cliente, tipo, placa)
-SELECT c.id_cliente, 'Motocicleta', 'TST-002'
-FROM clientes c JOIN usuarios u ON u.id_usuario = c.id_usuario
-WHERE u.email = 'cliente2@jasshine.co'
-ON CONFLICT (placa) DO UPDATE SET id_cliente = EXCLUDED.id_cliente, tipo = EXCLUDED.tipo;
+INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
+SELECT id_usuario, 'Maria Alejandra', 'maria@jasshine.co', '+57 320 118 4470',
+       'Lavadora senior', 'Descansando'
+FROM usuarios WHERE email = 'maria@jasshine.co'
+ON CONFLICT (id_usuario) DO NOTHING;
+
+INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
+SELECT id_usuario, 'Camila Rojas', 'camila@jasshine.co', '+57 301 774 9902',
+       'Pulido y detallado', 'Disponible'
+FROM usuarios WHERE email = 'camila@jasshine.co'
+ON CONFLICT (id_usuario) DO NOTHING;
+
+INSERT INTO empleados (id_usuario, nombre, email, telefono, especialidad, estado)
+SELECT id_usuario, 'Luis Peña', 'luis@jasshine.co', '+57 312 665 3390',
+       'Lavador', 'Inactivo'
+FROM usuarios WHERE email = 'luis@jasshine.co'
+ON CONFLICT (id_usuario) DO NOTHING;
 
 INSERT INTO tipos_servicio (nombre, descripcion, precio, duracion_min, activo) VALUES
     ('Lavado basico', 'Lavado exterior', 8000.00, 20, TRUE),

@@ -2,17 +2,13 @@
 import re
 from datetime import date, timedelta
 
-from conftest import ADMIN, MANANA, Cliente as Nav, texto
+from conftest import ADMIN, MANANA, Cliente as Nav, crear_empleado_prueba, texto
 from backend.jasshine.models import (
     Comision, Empleado, Preferencia, Recibo, Reserva, Servicio, TipoServicio, Usuario, Vehiculo, db,
 )
 
 AYER = (date.today() - timedelta(days=1)).isoformat()
-# Equipo de ejemplo: 1 Juan (Disponible) · 2 Santiago (En servicio) · 3 David (Disponible)
-#                    4 Maria (Descansando) · 5 Camila (Disponible) · 6 Luis (Inactivo)
-
-
-def reservar(nav, tipo=1, placa="AAA111", empleado="", fecha=MANANA, hora="10:00"):
+def reservar(nav, tipo=1, placa="AAA11A", empleado="", fecha=MANANA, hora="10:00"):
     return nav.post("/servicio/", {"tipo": tipo, "placa": placa, "fecha": fecha, "hora": hora, "empleado": empleado})
 
 
@@ -109,27 +105,37 @@ def test_catalogo_de_servicios_crud(app, admin):
 # ------------------------------------------------------------------- reservas
 def test_reglas_de_reserva_del_cliente(app):
     c = Nav(app); c.registrar("Ana Ruiz", "ana@correo.com")
+    empleados = {
+        "libre": crear_empleado_prueba(app, "Juan", "libre@pruebas.local"),
+        "ocupado": crear_empleado_prueba(app, "Santiago", "ocupado@pruebas.local", "En servicio"),
+        "descansando": crear_empleado_prueba(app, "Maria", "descansando@pruebas.local", "Descansando"),
+        "inactivo": crear_empleado_prueba(app, "Luis", "inactivo@pruebas.local", "Inactivo"),
+    }
 
-    assert "aceptó tu cita de inmediato" in texto(reservar(c, placa="AAA111", empleado=1))          # libre
-    assert "quedó en la cola de Santiago" in texto(reservar(c, placa="AAA111", empleado=2))          # en servicio
-    assert "no está operando" in texto(reservar(c, placa="AAA111", empleado=4))                      # descansando
-    assert "no está operando" in texto(reservar(c, placa="AAA111", empleado=6))                      # inactivo
-    assert "agendada con éxito" in texto(reservar(c, placa="AAA111", empleado=""))                   # cualquiera
-    assert "ya pasó" in texto(reservar(c, placa="AAA111", fecha=AYER))
-    assert "Elige un tipo" in texto(c.post("/servicio/", {"tipo": "", "placa": "AAA111", "fecha": MANANA, "hora": "10:00"}))
+    assert "aceptó tu cita de inmediato" in texto(reservar(c, placa="AAA11A", empleado=empleados["libre"]))
+    assert "quedó en la cola de Santiago" in texto(reservar(c, placa="AAA11A", empleado=empleados["ocupado"]))
+    assert "no está operando" in texto(reservar(c, placa="AAA11A", empleado=empleados["descansando"]))
+    assert "no está operando" in texto(reservar(c, placa="AAA11A", empleado=empleados["inactivo"]))
+    assert "agendada con éxito" in texto(reservar(c, placa="AAA11A", empleado=""))                   # cualquiera
+    assert "ya pasó" in texto(reservar(c, placa="AAA11A", fecha=AYER))
+    assert "Elige un tipo" in texto(c.post("/servicio/", {"tipo": "", "placa": "AAA11A", "fecha": MANANA, "hora": "10:00"}))
 
     with app.app_context():
         rs = Reserva.query.order_by("id_reserva").all()
-        assert [(r.id_empleado, r.estado) for r in rs] == [(1, "Confirmada"), (2, "Pendiente"), (None, "Pendiente")]
+        assert [(r.id_empleado, r.estado) for r in rs] == [
+            (empleados["libre"], "Confirmada"),
+            (empleados["ocupado"], "Pendiente"),
+            (None, "Pendiente"),
+        ]
         assert Servicio.query.count() == 2 and all(s.estado == "En espera" for s in Servicio.query.all())
 
     # otra persona no puede usar la misma placa
     otro = Nav(app); otro.registrar("Beto Díaz", "beto@correo.com")
-    assert "otro cliente" in texto(reservar(otro, placa="aaa111"))
+    assert "otro cliente" in texto(reservar(otro, placa="aaa11a"))
 
     # cancelar: la cita sale de la cola; una ajena da 403
     with app.app_context():
-        rid = Reserva.query.filter_by(id_empleado=1).one().id_reserva
+        rid = Reserva.query.filter_by(id_empleado=empleados["libre"]).one().id_reserva
     assert otro.post(f"/agenda/{rid}/cancelar").status_code == 403
     assert "Cita cancelada" in texto(c.post(f"/agenda/{rid}/cancelar"))
     with app.app_context():
@@ -141,36 +147,41 @@ def test_horario_de_atencion_cliente_y_fin_del_servicio(app):
     cliente = Nav(app)
     cliente.registrar("Ana Ruiz", "ana@correo.com")
 
-    fuera_antes = texto(reservar(cliente, placa="AAA111", hora="07:59"))
+    fuera_antes = texto(reservar(cliente, placa="AAA11A", hora="07:59"))
     assert "8:00 a. m. a 10:00 p. m." in fuera_antes
 
-    apertura = texto(reservar(cliente, placa="AAA111", hora="08:00"))
+    apertura = texto(reservar(cliente, placa="AAA11A", hora="08:00"))
     assert "agendada con éxito" in apertura
 
-    ultimo_turno_valido = texto(reservar(cliente, placa="AAA111", hora="21:40"))
+    ultimo_turno_valido = texto(reservar(cliente, placa="AAA11A", hora="21:40"))
     assert "agendada con éxito" in ultimo_turno_valido
 
-    despues_del_cierre = texto(reservar(cliente, placa="AAA111", hora="21:41"))
+    despues_del_cierre = texto(reservar(cliente, placa="AAA11A", hora="21:41"))
     assert "debe finalizar dentro de ese horario" in despues_del_cierre
 
-    inicio_al_cierre = texto(reservar(cliente, placa="AAA111", hora="22:00"))
+    inicio_al_cierre = texto(reservar(cliente, placa="AAA11A", hora="22:00"))
     assert "debe finalizar dentro de ese horario" in inicio_al_cierre
 
 
 def test_agenda_admin_crud(app, admin):
     c = Nav(app); c.registrar("Ana Ruiz", "ana@correo.com")
-    base = {"cliente": 1, "placa": "BBB222", "tipo": 2, "empleado": 1, "fecha": MANANA, "hora": "09:00", "estado": "Confirmada"}
+    empleados = [
+        crear_empleado_prueba(app, "Disponible", "disponible@pruebas.local"),
+        crear_empleado_prueba(app, "Segundo", "segundo@pruebas.local"),
+        crear_empleado_prueba(app, "Descansando", "descansando-agenda@pruebas.local", "Descansando"),
+    ]
+    base = {"cliente": 1, "placa": "BBB22B", "tipo": 2, "empleado": empleados[0], "fecha": MANANA, "hora": "09:00", "estado": "Confirmada"}
     assert "Cita creada" in texto(admin.post("/agenda/nueva", base))
     with app.app_context():
         r = Reserva.query.one(); rid = r.id_reserva
-        assert r.servicio is not None and r.servicio.id_empleado == 1
-    assert "BBB222" in texto(admin.get("/agenda/"))
+        assert r.servicio is not None and r.servicio.id_empleado == empleados[0]
+    assert "BBB22B" in texto(admin.get("/agenda/"))
 
-    assert "no está operando" in texto(admin.post("/agenda/nueva", {**base, "empleado": 4}))
-    admin.post(f"/agenda/{rid}/editar", {**base, "empleado": 3})
+    assert "no está operando" in texto(admin.post("/agenda/nueva", {**base, "empleado": empleados[2]}))
+    admin.post(f"/agenda/{rid}/editar", {**base, "empleado": empleados[1]})
     with app.app_context():
-        assert db.session.get(Reserva, rid).servicio.id_empleado == 3
-    admin.post(f"/agenda/{rid}/editar", {**base, "empleado": 3, "estado": "Cancelada"})
+        assert db.session.get(Reserva, rid).servicio.id_empleado == empleados[1]
+    admin.post(f"/agenda/{rid}/editar", {**base, "empleado": empleados[1], "estado": "Cancelada"})
     with app.app_context():
         assert db.session.get(Reserva, rid).servicio is None
     assert "Cita eliminada" in texto(admin.post(f"/agenda/{rid}/eliminar"))
@@ -183,7 +194,7 @@ def test_agenda_admin_rechaza_horarios_fuera_de_atencion(app, admin):
     cliente.registrar("Ana Ruiz", "ana@correo.com")
     datos = {
         "cliente": 1,
-        "placa": "BBB222",
+        "placa": "BBB22B",
         "tipo": 2,
         "empleado": 1,
         "fecha": MANANA,
@@ -203,16 +214,16 @@ def test_ciclo_completo_cola_comision_recibo(app, admin):
     with app.app_context():
         eid = Empleado.query.filter_by(email="pedro@jasshine.co").one().id_empleado
     c = Nav(app); c.registrar("Ana Ruiz", "ana@correo.com")
-    assert "aceptó" in texto(reservar(c, tipo=4, placa="AAA111", empleado=eid, hora="09:00"))     # Lavado Full $25.000
+    assert "aceptó" in texto(reservar(c, tipo=4, placa="AAA11A", empleado=eid, hora="09:00"))     # Lavado Full $25.000
     emp = Nav(app); emp.login("pedro@jasshine.co", "clave12345", "empleado")
 
     # el empleado ve SU cola (y solo la suya)
     t = texto(emp.get("/servicio/"))
-    assert "AAA111" in t and "Iniciar lavado" in t and "1 en turno" in t
-    assert "AAA111" not in texto(Nav(app).login("juan@jasshine.co", "x", "empleado"))
+    assert "AAA11A" in t and "Iniciar lavado" in t and "1 en turno" in t
+    assert "AAA11A" not in texto(Nav(app).login("juan@jasshine.co", "x", "empleado"))
 
     # una segunda cita queda en cola y no puede iniciarse mientras hay un lavado en curso
-    reservar(c, tipo=1, placa="AAA111", empleado=eid, hora="11:00")
+    reservar(c, tipo=1, placa="AAA11A", empleado=eid, hora="11:00")
     with app.app_context():
         s1, s2 = [s.id_servicio for s in Servicio.query.order_by("fecha_inicio").all()]
     assert "Lavado iniciado" in texto(emp.post(f"/servicio/{s1}/iniciar"))
@@ -276,7 +287,7 @@ def test_anular_recibo(app, admin):
 def test_configuracion_cliente(app):
     c = Nav(app); c.registrar("Ana Ruiz", "ana@correo.com")
     r = c.post("/configuracion/", {"accion": "perfil", "nombre": "Ana María Ruiz", "email": "ana.maria@correo.com",
-                                   "telefono": "3001112233", "moto": "Yamaha MT-03", "placa": "xyz987", "pref_promos": "on"})
+                                   "telefono": "3001112233", "moto": "Yamaha MT-03", "placa": "xyz98a", "pref_promos": "on"})
     assert "Cambios guardados" in texto(r)
     t = texto(c.get("/inicio/"))
     assert "Hola, Ana" in t
@@ -284,17 +295,17 @@ def test_configuracion_cliente(app):
         u = Usuario.query.filter_by(email="ana.maria@correo.com").one()
         assert u.cliente.nombre == "Ana María Ruiz" and u.cliente.telefono == "3001112233"
         v = Vehiculo.query.filter_by(id_cliente=u.cliente.id_cliente).one()
-        assert (v.placa, v.tipo) == ("XYZ987", "Yamaha MT-03")
+        assert (v.placa, v.tipo) == ("XYZ98A", "Yamaha MT-03")
     html = c.get("/configuracion/").get_data(as_text=True)
     caja = lambda n: re.search(rf'<input type="checkbox" class="toggle-input" name="pref_{n}"[^>]*>', html).group(0)
     assert "checked" in caja("promos") and "checked" not in caja("recordatorios")      # se guardó lo marcado
-    assert 'value="XYZ987"' in html and 'value="3001112233"' in html
+    assert 'value="XYZ98A"' in html and 'value="3001112233"' in html
 
     # correo ajeno / placa ajena
     Nav(app).registrar("Beto Díaz", "beto@correo.com")
     assert "otra cuenta" in texto(c.post("/configuracion/", {"accion": "perfil", "nombre": "Ana", "email": "beto@correo.com"}))
     b = Nav(app); b.login("beto@correo.com", "secreto123", "cliente")
-    assert "otro cliente" in texto(b.post("/configuracion/", {"accion": "perfil", "nombre": "Beto", "email": "beto@correo.com", "placa": "XYZ987"}))
+    assert "otro cliente" in texto(b.post("/configuracion/", {"accion": "perfil", "nombre": "Beto", "email": "beto@correo.com", "placa": "XYZ98A"}))
 
 
 def test_cambiar_contrasena_desde_configuracion(app):

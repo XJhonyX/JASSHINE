@@ -43,12 +43,12 @@ def test_registro_validaciones(nav):
 def test_cada_cuenta_ve_solo_lo_suyo(app, nav):
     from backend.jasshine.models import Reserva
     nav.registrar("Ana Ruiz", "ana@correo.com")
-    nav.post("/servicio/", {"tipo": 1, "placa": "AAA111", "fecha": __import__("conftest").MANANA, "hora": "10:00", "empleado": ""})
-    assert "AAA111" in texto(nav.get("/agenda/"))
+    nav.post("/servicio/", {"tipo": 1, "placa": "AAA11A", "fecha": __import__("conftest").MANANA, "hora": "10:00", "empleado": ""})
+    assert "AAA11A" in texto(nav.get("/agenda/"))
     nav.logout()
     nav.registrar("Beto Díaz", "beto@correo.com")
     t = texto(nav.get("/agenda/"))
-    assert "AAA111" not in t and "Todavía no tienes citas" in t
+    assert "AAA11A" not in t and "Todavía no tienes citas" in t
     assert "Hola, Beto" in texto(nav.get("/inicio/"))
 
 

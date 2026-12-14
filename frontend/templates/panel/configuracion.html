@@ -26,7 +26,7 @@
         {{ campo('email', 'Correo', f.email if f else usuario.email, 'email') }}
         {% if usuario.rol == 'cliente' %}
           {{ campo('moto', 'Moto (modelo)', f.moto if f else (vehiculo.tipo if vehiculo else ''), 'text', False) }}
-          {{ campo('placa', 'Placa', f.placa if f else (vehiculo.placa if vehiculo else ''), 'text', False) }}
+          {{ campo('placa', 'Placa', f.placa if f else (vehiculo.placa if vehiculo else ''), 'text', False, 'pattern="[A-Z]{3}[0-9]{2}[A-Z]" minlength="6" maxlength="6" autocapitalize="characters" data-placa title="Formato: 3 letras, 2 números y una letra final."') }}
         {% endif %}
       </div>
       <div class="panel-head" style="border-top:1px solid var(--border-soft);"><span class="muted-note">&nbsp;</span><button type="submit" class="btn btn-primary btn-sm">Guardar cambios</button></div>

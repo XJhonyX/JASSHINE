@@ -28,7 +28,7 @@
   <div class="panel" style="margin-top:18px;">
     <div class="panel-head"><h3>DATOS DE LA CITA</h3></div>
     <div style="padding:16px 20px;" class="grid-3">
-      <div class="field" style="margin-bottom:0;"><label for="input-placa">Placa del vehículo</label><input id="input-placa" name="placa" value="{{ form.placa }}" placeholder="Ej: WPQ 341" required></div>
+      <div class="field" style="margin-bottom:0;"><label for="input-placa">Placa del vehículo</label><input id="input-placa" name="placa" value="{{ form.placa }}" placeholder="Ej: XAT51G" pattern="[A-Z]{3}[0-9]{2}[A-Z]" minlength="6" maxlength="6" autocapitalize="characters" data-placa title="Formato: 3 letras, 2 números y una letra final." required><small class="form-hint">Formato: 3 letras, 2 números y una letra final.</small></div>
       <div class="field" style="margin-bottom:0;"><label for="input-fecha">Fecha</label><input type="date" id="input-fecha" name="fecha" value="{{ form.fecha }}" min="{{ hoy }}" required></div>
       <div class="field" style="margin-bottom:0;"><label for="input-hora">Hora</label><input type="time" id="input-hora" name="hora" value="{{ form.hora }}" min="{{ hora_apertura }}" max="{{ hora_cierre }}" required><small class="form-hint">Atención de 8:00 a. m. a 10:00 p. m.; el servicio debe finalizar dentro del horario.</small></div>
     </div>

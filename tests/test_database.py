@@ -38,24 +38,47 @@ def test_render_postgresql_url_uses_psycopg_driver(monkeypatch, database_url):
     assert url.database == "jasshine"
 
 
-def test_postgresql_script_has_hashed_admin_client_and_worker_accounts():
+def test_postgresql_script_seeds_admin_and_existing_employees_only():
     sql_file = Path(__file__).resolve().parents[1] / "database" / "Base_de_datos-postgresql.sql"
     sql = sql_file.read_text(encoding="utf-8")
     rows = re.findall(
-        r"\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'(admin|cliente|empleado)',\s*'activo'\)",
+        r"\('([^']+)',\s*(?:'([^']*)'|NULL),\s*'([^']+)',\s*'([^']*)',\s*'(admin|cliente|empleado)',\s*'(?:activo|inactivo)'\)",
         sql,
     )
-    accounts = {email: (password_hash, role) for _, _, email, password_hash, role in rows}
-    expected_passwords = {
-        "admin@jasshine.co": ("Admin12345", "admin"),
-        "cliente1@jasshine.co": ("Cliente12345", "cliente"),
-        "cliente2@jasshine.co": ("Cliente22345", "cliente"),
-        "trabajador1@jasshine.co": ("Trabajador12345", "empleado"),
-        "trabajador2@jasshine.co": ("Trabajador22345", "empleado"),
+    accounts = {
+        email: (name, password, role)
+        for name, _, email, password, role in rows
     }
+    employees = {
+        "juan@jasshine.co": "Juan Esteban",
+        "santiago@jasshine.co": "Santiago Ariza",
+        "david@jasshine.co": "David Andrade",
+        "maria@jasshine.co": "Maria Alejandra",
+        "camila@jasshine.co": "Camila Rojas",
+        "luis@jasshine.co": "Luis Peña",
+    }
+    assert set(accounts) == {"admin@jasshine.co", *employees}
+    for email, name in employees.items():
+        assert accounts[email] == (name, "", "empleado")
+    password_hash, role = accounts["admin@jasshine.co"][1:]
+    assert role == "admin"
+    assert bcrypt.checkpw(b"Admin12345", password_hash.encode())
 
-    assert set(accounts) == set(expected_passwords)
-    for email, (password, role) in expected_passwords.items():
-        password_hash, actual_role = accounts[email]
-        assert actual_role == role
-        assert bcrypt.checkpw(password.encode(), password_hash.encode())
+
+def test_initial_seed_creates_admin_and_existing_employees_without_passwords(app):
+    from backend.jasshine.models import Usuario
+
+    with app.app_context():
+        users = Usuario.query.all()
+
+    employees = {
+        "juan@jasshine.co",
+        "santiago@jasshine.co",
+        "david@jasshine.co",
+        "maria@jasshine.co",
+        "camila@jasshine.co",
+        "luis@jasshine.co",
+    }
+    assert {user.email for user in users} == {"admin@jasshine.co", *employees}
+    assert sum(user.rol == "admin" for user in users) == 1
+    assert all(not user.contrasena for user in users if user.rol == "empleado")

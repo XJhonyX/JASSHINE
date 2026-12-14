@@ -23,6 +23,9 @@
              {% if c.max is defined %}max="{{ c.max }}"{% endif %}
              {% if c.step is defined %}step="{{ c.step }}"{% endif %}
              {% if c.minlength is defined %}minlength="{{ c.minlength }}"{% endif %}
+             {% if c.maxlength is defined %}maxlength="{{ c.maxlength }}"{% endif %}
+             {% if c.pattern is defined %}pattern="{{ c.pattern }}"{% endif %}
+             {% if c.data_placa is defined %}data-placa{% endif %}
              {% if c.type == 'password' %}autocomplete="new-password"{% endif %}
              {{ 'required' if c.required }}>
       {% endif %}

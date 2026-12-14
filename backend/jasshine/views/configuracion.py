@@ -5,6 +5,7 @@ Reemplaza configuracion-admin.js, configuracion-empleado.js y configuracion-clie
 from flask import Blueprint, flash, redirect, request, url_for
 
 from ..helpers import panel
+from ..logic import validar_placa
 from ..models import Negocio, Preferencia, Vehiculo, db
 from ..security import (
     email_ocupado, hash_password, login_required, normalizar_email, sincronizar_perfil,
@@ -61,9 +62,12 @@ def _guardar_perfil(u, f):
         (u.cliente or u.empleado).telefono = f.get("telefono", "").strip()
 
     if u.rol == "cliente":
-        placa, tipo = f.get("placa", "").strip().upper(), f.get("moto", "").strip() or "Moto"
+        placa, tipo = f.get("placa", ""), f.get("moto", "").strip() or "Moto"
         cli = u.cliente
         if placa:
+            placa, error = validar_placa(placa)
+            if error:
+                return error
             existente = Vehiculo.query.filter_by(placa=placa).first()
             if existente is not None and existente.id_cliente != cli.id_cliente:
                 return "Esa placa ya está registrada a nombre de otro cliente."

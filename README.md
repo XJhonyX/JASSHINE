@@ -9,27 +9,29 @@ Aplicación web en Python / Flask con persistencia en PostgreSQL mediante SQLAlc
 3. Codifica como URL los caracteres reservados de la contraseña. Render entrega una URL `postgresql://`; la aplicación la adapta automáticamente al controlador `psycopg`.
 4. Genera `JWT_SECRETO` con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Mantén las claves privadas fuera del repositorio.
 
-La aplicación crea las tablas que falten al iniciar. Para cargar cuentas y datos de demostración en una base vacía, configura `DATABASE_URL` y ejecuta:
+La aplicación crea las tablas que falten al iniciar. Para crear el usuario administrador, catálogo y configuración en una base vacía, configura `DATABASE_URL` y ejecuta:
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/Base_de_datos-postgresql.sql
 ```
 
-Este script crea tablas y datos de ejemplo; no copia registros desde una base MySQL existente. La aplicación tampoco conserva datos locales al cambiar de motor: exporta y migra por separado cualquier información que necesites conservar antes de apuntar el servicio a PostgreSQL.
+El script elimina las cuentas de prueba conocidas del esquema anterior y conserva a los empleados existentes. Si una cuenta de prueba tiene datos vinculados por claves foráneas, PostgreSQL aborta la transacción para proteger esos registros. Este script tampoco copia registros desde una base MySQL existente.
 
-## Usuarios de prueba
+## Cuentas iniciales
 
-El script PostgreSQL crea un administrador, dos clientes y dos trabajadores. Las contraseñas están guardadas como hashes en la base:
+El arranque inicial crea el administrador y los seis empleados que ya se venían usando. Los empleados quedan sin contraseña hasta que el administrador se las asigne:
 
 | Rol | Correo | Contraseña |
 |---|---|---|
 | Administrador | `admin@jasshine.co` | `Admin12345` |
-| Cliente | `cliente1@jasshine.co` | `Cliente12345` |
-| Cliente | `cliente2@jasshine.co` | `Cliente22345` |
-| Trabajador | `trabajador1@jasshine.co` | `Trabajador12345` |
-| Trabajador | `trabajador2@jasshine.co` | `Trabajador22345` |
+| Empleado | `juan@jasshine.co` | Se asigna después |
+| Empleado | `santiago@jasshine.co` | Se asigna después |
+| Empleado | `david@jasshine.co` | Se asigna después |
+| Empleado | `maria@jasshine.co` | Se asigna después |
+| Empleado | `camila@jasshine.co` | Se asigna después |
+| Empleado | `luis@jasshine.co` | Se asigna después |
 
-Son cuentas exclusivamente para desarrollo y pruebas; no las uses en producción. Las contraseñas se almacenan con BCrypt costo 10.
+La contraseña se almacena como hash BCrypt. Cámbiala inmediatamente después del primer inicio de sesión.
 
 ## Login y recuperación
 
@@ -53,7 +55,7 @@ Mantén las credenciales SMTP y `JWT_SECRETO` fuera del repositorio.
 
 ## Funciones
 
-La aplicación conserva login, CRUD, agenda, cola de lavados, comisiones y recibos. Al finalizar un lavado, calcula la comisión (18 %) y genera el recibo. Las contraseñas se almacenan con hash y los formularios están protegidos contra CSRF.
+La aplicación conserva login, CRUD, agenda, cola de lavados, comisiones y recibos. Las placas para agendar deben seguir el formato de cuatro letras y dos números, con el patrón `LLLNNL` (por ejemplo, `RSE15A`). Al finalizar un lavado, calcula la comisión (18 %) y genera el recibo. Las contraseñas se almacenan con hash y los formularios están protegidos contra CSRF.
 
 ## Cómo iniciar
 
@@ -86,7 +88,7 @@ El repositorio incluye `render.yaml` para crear el servicio web con un Blueprint
 1. En Render, crea una base **PostgreSQL** en la misma región que el servicio web y copia su **Internal Database URL**.
 2. En **Blueprints**, selecciona **New Blueprint** y conecta el repositorio y la rama con estos cambios.
 3. Cuando Render solicite variables, pega la URL interna en `DATABASE_URL` y completa `URL_BASE_APLICACION` con el dominio que asignarás al servicio, por ejemplo `https://jasshine.onrender.com`.
-4. Render genera `JASSHINE_SECRET` y `JWT_SECRETO`, instala `psycopg` y despliega con Gunicorn. Al arrancar, la aplicación crea las tablas y los datos iniciales si la base está vacía. El administrador inicial es `admin@jasshine.co` con contraseña `Admin12345`; cámbiala inmediatamente.
-5. Si quieres las cuentas de prueba descritas arriba, ejecuta el script PostgreSQL contra la base antes del primer arranque. No uses cuentas de demostración en producción.
+4. Render genera `JASSHINE_SECRET` y `JWT_SECRETO`, instala `psycopg` y despliega con Gunicorn. Al arrancar, la aplicación crea las tablas y los datos iniciales si la base está vacía.
+5. Si la base ya tenía las cuentas de prueba anteriores, vuelve a ejecutar `database/Base_de_datos-postgresql.sql`. El script elimina solo esas cuentas conocidas, conserva a los seis empleados y no borra información vinculada.
 
 La conexión a una base PostgreSQL Render debe usar la URL interna; no publiques la contraseña ni agregues la URL al repositorio.

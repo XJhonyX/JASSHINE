@@ -10,7 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ["JASSHINE_SECRET"] = "clave-de-pruebas"
 
 from backend.jasshine import create_app  # noqa: E402
-from backend.jasshine.models import db   # noqa: E402
+from backend.jasshine.models import Empleado, db   # noqa: E402
+from backend.jasshine.security import crear_usuario  # noqa: E402
 
 ADMIN = ("admin@jasshine.co", "Admin12345")
 MANANA = (date.today() + timedelta(days=1)).isoformat()
@@ -73,3 +74,14 @@ def admin(app):
 
 def texto(resp):
     return re.sub(r"\s+", " ", html.unescape(resp.get_data(as_text=True)))
+
+
+def crear_empleado_prueba(app, nombre, email, estado="Disponible"):
+    with app.app_context():
+        usuario = crear_usuario(nombre, email, "clave12345", "empleado")
+        empleado = usuario.empleado
+        empleado.estado = estado
+        if estado == "Inactivo":
+            usuario.estado = "inactivo"
+        db.session.commit()
+        return empleado.id_empleado

@@ -1,4 +1,21 @@
 (() => {
+  document.querySelectorAll("[data-placa]").forEach((input) => {
+    input.addEventListener("input", () => {
+      const characters = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      let placa = "";
+
+      for (const character of characters) {
+        const esperaLetra = placa.length < 3 || placa.length === 5;
+        if (esperaLetra ? /[A-Z]/.test(character) : /[0-9]/.test(character)) {
+          placa += character;
+        }
+        if (placa.length === 6) break;
+      }
+
+      input.value = placa;
+    });
+  });
+
   const passwordForms = document.querySelectorAll("form");
 
   passwordForms.forEach((form) => {

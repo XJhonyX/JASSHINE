@@ -4,6 +4,7 @@ Antes vivían repartidas entre servicio-cliente.js, servicio-empleado.js y
 agenda-*.js; ahora están en un solo lugar del servidor.
 """
 from datetime import datetime, time, timedelta
+import re
 
 from .models import COMISION_PCT, Comision, Recibo, Reserva, Servicio, Vehiculo, db
 
@@ -11,6 +12,14 @@ ESTADOS_RESERVA = ("Pendiente", "Confirmada", "Completada", "Cancelada")
 ESTADOS_EMPLEADO = ("Disponible", "En servicio", "Descansando", "Inactivo")
 HORA_APERTURA = time(8, 0)
 HORA_CIERRE = time(22, 0)
+FORMATO_PLACA = re.compile(r"[A-Z]{3}[0-9]{2}[A-Z]")
+
+
+def validar_placa(placa):
+    placa = (placa or "").strip().upper()
+    if not FORMATO_PLACA.fullmatch(placa):
+        return None, "La placa debe tener 3 letras, 2 números y una letra final (ejemplo: XAT51G)."
+    return placa, None
 
 
 def validar_horario_reserva(momento, duracion_min):
@@ -27,9 +36,9 @@ def vehiculo_para(cliente, placa, tipo="Moto"):
 
     Devuelve (vehiculo, error). La placa es única en todo el sistema.
     """
-    placa = (placa or "").strip().upper()
-    if not placa:
-        return None, "Escribe la placa del vehículo."
+    placa, error = validar_placa(placa)
+    if error:
+        return None, error
     v = Vehiculo.query.filter_by(placa=placa).first()
     if v is not None:
         if v.id_cliente != cliente.id_cliente:
